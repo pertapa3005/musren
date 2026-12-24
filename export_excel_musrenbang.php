@@ -57,7 +57,7 @@ FROM usulan_warga u
 LEFT JOIN usulan_warga_gambar g ON g.usulan_warga_id = u.id
 LEFT JOIN usulan_musrenbang m ON m.id = u.usulan_id
 WHERE u.jenis_usulan='musrenbang' AND u.is_deleted = 0 AND u.rw=?
-ORDER BY u.id ASC, g.id ASC
+ORDER BY u.no_rt ASC, u.id ASC, g.id ASC
 ";
 $stmt = $conn->prepare($sql);
 $stmt->bind_param('i', $rw);

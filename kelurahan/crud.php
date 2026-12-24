@@ -66,6 +66,15 @@ if ($action === 'create') {
         exit;
     }
 
+    if ($jenis === 'rt' && (!isset($_POST['no_rt']) || $_POST['no_rt'] === '' || $no_rt < 1 || $no_rt > 21)) {
+        echo json_encode(['ok'=>false,'msg'=>'No RT wajib diisi untuk RT Berkelas (1-21)']);
+        exit;
+    }
+    if ($jenis === 'musrenbang' && (!isset($_POST['no_rt']) || $_POST['no_rt'] === '' || $no_rt < 0 || $no_rt > 21)) {
+        echo json_encode(['ok'=>false,'msg'=>'No RT wajib diisi untuk Musrenbang (0-21)']);
+        exit;
+    }
+
     /* ambil harga satuan */
     $tipe = $jenis === 'rt' ? 'RTB' : 'Musrenbang';
     $stmt = $conn->prepare("SELECT harga FROM usulan_musrenbang WHERE id = ? AND tipe = ? AND perangkat_daerah = ?");
@@ -132,6 +141,15 @@ if ($action === 'update') {
 
     if ($id <= 0 || !$jenis || !$rw || !$perangkat || !$usulan_id || $volume <= 0) {
         echo json_encode(['ok'=>false,'msg'=>'Data wajib tidak lengkap']);
+        exit;
+    }
+
+    if ($jenis === 'rt' && (!isset($_POST['no_rt']) || $_POST['no_rt'] === '' || $no_rt < 1 || $no_rt > 21)) {
+        echo json_encode(['ok'=>false,'msg'=>'No RT wajib diisi untuk RT Berkelas (1-21)']);
+        exit;
+    }
+    if ($jenis === 'musrenbang' && (!isset($_POST['no_rt']) || $_POST['no_rt'] === '' || $no_rt < 0 || $no_rt > 21)) {
+        echo json_encode(['ok'=>false,'msg'=>'No RT wajib diisi untuk Musrenbang (0-21)']);
         exit;
     }
 

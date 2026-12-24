@@ -471,8 +471,8 @@ while ($d = $result->fetch_assoc()):
                 </select>
             </div>
             <div class="col-md-4" id="div_rt">
-                <label class="form-label">No RT</label>
-                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" value="0">
+                <label class="form-label">No RT <span class="text-danger">*</span></label>
+                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" max="21" value="0">
             </div>
         </div>
 
@@ -614,7 +614,13 @@ function showToast(msg, isError) {
 ============================== */
 function toggleRtField() {
     const jenis = document.getElementById('f_jenis').value;
-    document.getElementById('div_rt').style.display = (jenis === 'rt') ? '' : 'none';
+    const showRt = (jenis === 'rt' || jenis === 'musrenbang');
+    const noRt = document.getElementById('f_no_rt');
+    document.getElementById('div_rt').style.display = showRt ? '' : 'none';
+    noRt.min = (jenis === 'rt') ? '1' : '0';
+    noRt.required = showRt;
+    if (jenis === 'rt' && noRt.value === '0') noRt.value = '1';
+    if (jenis === 'musrenbang' && noRt.value === '') noRt.value = '0';
     const tipe = jenis === 'rt' ? 'RTB' : 'Musrenbang';
     const perangkat = document.getElementById('f_perangkat');
     perangkat.innerHTML = '<option value="">-- Pilih --</option>';
