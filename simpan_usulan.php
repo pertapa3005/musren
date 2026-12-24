@@ -18,7 +18,13 @@ $rw = (int) $_SESSION['rw'];
 /* ======================
    KONEKSI DATABASE
 ====================== */
-$conn = new mysqli("localhost", "root", "", "musren");
+require_once __DIR__ . '/koneksi.php';
+require_once __DIR__ . '/deadline.php';
+require_once __DIR__ . '/budget.php';
+if (proposalsClosed(proposalDeadline($conn))) {
+    http_response_code(403);
+    exit('Pembuatan usulan sudah ditutup karena melewati deadline. Silakan kembali ke dashboard RW.');
+}
 if ($conn->connect_error) {
     die("Koneksi database gagal");
 }
@@ -53,16 +59,22 @@ if ($permasalahan === '') {
 /* ======================
    AMBIL HARGA SATUAN
 ====================== */
+$tipe = $jenis === 'rt' ? 'RTB' : 'Musrenbang';
 $stmt = $conn->prepare("
     SELECT harga
     FROM usulan_musrenbang
-    WHERE id = ?
+    WHERE id = ? AND tipe = ? AND perangkat_daerah = ?
 ");
-$stmt->bind_param("i", $usulan_id);
+$stmt->bind_param("iss", $usulan_id, $tipe, $perangkat);
 $stmt->execute();
 $stmt->bind_result($harga_satuan);
-$stmt->fetch();
+$found = $stmt->fetch();
 $stmt->close();
+
+if (!$found) {
+    http_response_code(422);
+    exit('Usulan tidak sesuai jenis atau perangkat daerah');
+}
 
 if (!$harga_satuan) {
     die("Harga satuan tidak ditemukan");
@@ -70,69 +82,11 @@ if (!$harga_satuan) {
 
 $subtotal_baru = $harga_satuan * $volume;
 
-/* ======================
-   HITUNG TOTAL SEBELUMNYA
-====================== */
-$total_sebelumnya = 0;
-
-/* ===== RT BERKELAS (≤ 50 JT per RW+RT) ===== */
-if ($jenis === 'rt') {
-
-    $stmt = $conn->prepare("
-        SELECT COALESCE(SUM(subtotal),0)
-        FROM usulan_warga
-        WHERE jenis_usulan = 'rt'
-          AND rw = ?
-          AND no_rt = ?
-    ");
-    $stmt->bind_param("ii", $rw, $no_rt);
-    $stmt->execute();
-    $stmt->bind_result($total_sebelumnya);
-    $stmt->fetch();
-    $stmt->close();
-
-    if (($total_sebelumnya + $subtotal_baru) > 50000000) {
-        die(
-            "Total usulan RT Berkelas (RW $rw RT $no_rt) " .
-            "melebihi batas Rp 50.000.000"
-        );
-    }
-}
-
-/* ===== MUSRENBANG ===== */
-if ($jenis === 'musrenbang') {
-
-    $is_kec_kel =
-        stripos($perangkat, 'kecamatan') !== false ||
-        stripos($perangkat, 'kelurahan') !== false;
-
-    /* ≤ 60 JT untuk kecamatan / kelurahan */
-    if ($is_kec_kel) {
-
-        $stmt = $conn->prepare("
-            SELECT COALESCE(SUM(subtotal),0)
-            FROM usulan_warga
-            WHERE jenis_usulan = 'musrenbang'
-              AND rw = ?
-              AND (
-                    perangkat_daerah LIKE '%kecamatan%'
-                 OR perangkat_daerah LIKE '%kelurahan%'
-              )
-        ");
-        $stmt->bind_param("i", $rw);
-        $stmt->execute();
-        $stmt->bind_result($total_sebelumnya);
-        $stmt->fetch();
-        $stmt->close();
-
-        if (($total_sebelumnya + $subtotal_baru) > 60000000) {
-            die(
-                "Total usulan Musrenbang Kecamatan/Kelurahan (RW $rw) " .
-                "melebihi batas Rp 60.000.000"
-            );
-        }
-    }
-    /* OPD lain → tidak dibatasi */
+/* Batas kumulatif hanya menghitung usulan aktif dalam RW/RT yang sama. */
+$budgetError = proposalBudgetError($conn, $jenis, $rw, (int) $no_rt, $perangkat, $subtotal_baru);
+if ($budgetError !== null) {
+    http_response_code(422);
+    exit($budgetError);
 }
 
 /* ======================

@@ -1,119 +1,221 @@
 <?php
 session_start();
+
+/* ===== CEK LOGIN ===== */
+if (!isset($_SESSION['login']) || $_SESSION['login'] !== true ||
+    !isset($_SESSION['role']) || !in_array($_SESSION['role'], ['kelurahan', 'lpmk'])) {
+    header("Location: ../login.php");
+    exit;
+}
+
+$isAdmin = ($_SESSION['role'] === 'kelurahan');
+
 require_once '../koneksi.php';
+require_once __DIR__ . '/../deadline.php';
+$proposalDeadline = proposalDeadline($conn);
+$proposalClosed = proposalsClosed($proposalDeadline);
+if ($isAdmin && !isset($_SESSION['deadline_csrf'])) {
+    $_SESSION['deadline_csrf'] = bin2hex(random_bytes(32));
+}
 
 /* ===============================
    FILTER INPUT
 ================================ */
-$jenis   = $_GET['jenis'] ?? 'musrenbang'; // musrenbang | rt | all
-$filter_rw = (isset($_GET['rw']) && $_GET['rw'] !== '') ? (int)$_GET['rw'] : null;
-$filter_rt = (isset($_GET['rt']) && $_GET['rt'] !== '') ? (int)$_GET['rt'] : null;
+$jenis      = $_GET['jenis'] ?? 'musrenbang'; // musrenbang | rt | all
+$filter_rw  = (isset($_GET['rw']) && $_GET['rw'] !== '') ? (int)$_GET['rw'] : null;
+$filter_rt  = (isset($_GET['rt']) && $_GET['rt'] !== '') ? (int)$_GET['rt'] : null;
 $filter_opd = $_GET['opd'] ?? '';
+$per_page   = 10;
+$hal        = isset($_GET['hal']) ? max(1, (int)$_GET['hal']) : 1;
 
 /* ===============================
-   WHERE DINAMIS (FINAL)
+   BUILD PARAMETERISED WHERE
 ================================ */
-$where = "WHERE 1=1";
+$conditions = [];
+$params     = [];
+$paramTypes = '';
 
-/* filter jenis usulan */
+/* filter jenis usulan (whitelist — aman tanpa parameter) */
 if ($jenis === 'musrenbang') {
-    $where .= " AND jenis_usulan='musrenbang'";
+    $conditions[] = "uw.jenis_usulan='musrenbang'";
 } elseif ($jenis === 'rt') {
-    $where .= " AND jenis_usulan='rt'";
+    $conditions[] = "uw.jenis_usulan='rt'";
 }
 
 /* filter RW */
 if ($filter_rw) {
-    $where .= " AND rw = $filter_rw";
+    $conditions[] = "uw.rw = ?";
+    $params[]     = $filter_rw;
+    $paramTypes  .= 'i';
 }
 
-/* filter RT */
+/* filter RT (0 = level RW) */
 if ($filter_rt !== null) {
-    if ($filter_rt == 0) {
-        $where .= " AND no_rt = 0";
-    } else {
-        $where .= " AND no_rt = $filter_rt";
-    }
+    $conditions[] = "uw.no_rt = ?";
+    $params[]     = $filter_rt;
+    $paramTypes  .= 'i';
 }
 
 /* filter Perangkat Daerah */
 if ($filter_opd !== '') {
-    $opd_safe = $conn->real_escape_string($filter_opd);
-    $where .= " AND perangkat_daerah = '$opd_safe'";
+    $conditions[] = "uw.perangkat_daerah = ?";
+    $params[]     = $filter_opd;
+    $paramTypes  .= 's';
 }
+
+$whereClause = "WHERE 1=1 AND uw.is_deleted = 0";
+if (!empty($conditions)) {
+    $whereClause .= " AND " . implode(" AND ", $conditions);
+}
+
+/* ===============================
+   HELPER: JALANKAN PREPARED QUERY
+================================ */
+function execQuery($conn, $sql, $paramTypes, $params) {
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) {
+        die("Query error: " . $conn->error);
+    }
+    if (!empty($params)) {
+        $stmt->bind_param($paramTypes, ...$params);
+    }
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $stmt->close();
+    return $result;
+}
+
+/* ===============================
+   DATA DUKUNG UNTUK FORM
+================================ */
+$all_rw = [];
+$q = $conn->query("SELECT DISTINCT rw FROM usulan_warga WHERE is_deleted = 0 ORDER BY rw");
+while ($r = $q->fetch_assoc()) $all_rw[] = $r['rw'];
+
+$all_opd = [];
+$q = $conn->query("SELECT DISTINCT perangkat_daerah FROM usulan_warga WHERE is_deleted = 0 ORDER BY perangkat_daerah");
+while ($r = $q->fetch_assoc()) $all_opd[] = $r['perangkat_daerah'];
+
+$all_usulan = [];
+$q = $conn->query("SELECT id, uraian, perangkat_daerah, harga, tipe FROM usulan_musrenbang ORDER BY id ASC");
+while ($r = $q->fetch_assoc()) $all_usulan[] = $r;
 
 /* ===============================
    SUMMARY
 ================================ */
-$total_usulan = $conn->query("
-    SELECT COUNT(*) total FROM usulan_warga $where
-")->fetch_assoc()['total'];
+$result = execQuery(
+    $conn,
+    "SELECT COUNT(*) total FROM usulan_warga uw $whereClause",
+    $paramTypes, $params
+);
+$total_usulan = (int) $result->fetch_assoc()['total'];
 
-$total_anggaran = $conn->query("
-    SELECT COALESCE(SUM(subtotal),0) total FROM usulan_warga $where
-")->fetch_assoc()['total'];
+$result = execQuery(
+    $conn,
+    "SELECT COALESCE(SUM(subtotal),0) total FROM usulan_warga uw $whereClause",
+    $paramTypes, $params
+);
+$total_anggaran = (int) $result->fetch_assoc()['total'];
 
-$total_rw = $conn->query("
-    SELECT COUNT(DISTINCT rw) total FROM usulan_warga $where
-")->fetch_assoc()['total'];
+$result = execQuery(
+    $conn,
+    "SELECT COUNT(DISTINCT rw) total FROM usulan_warga uw $whereClause",
+    $paramTypes, $params
+);
+$total_rw = (int) $result->fetch_assoc()['total'];
 
-$total_rt = $conn->query("
-    SELECT COUNT(DISTINCT no_rt) total 
-    FROM usulan_warga $where AND no_rt > 0
-")->fetch_assoc()['total'];
+$result = execQuery(
+    $conn,
+    "SELECT COUNT(DISTINCT no_rt) total FROM usulan_warga uw $whereClause AND uw.no_rt > 0",
+    $paramTypes, $params
+);
+$total_rt = (int) $result->fetch_assoc()['total'];
+
+/* ===============================
+   PAGINATION
+================================ */
+$total_halaman = max(1, (int) ceil($total_usulan / $per_page));
+$hal           = min($hal, $total_halaman);
+$offset        = ($hal - 1) * $per_page;
+
+$queryParams = $_GET;
+unset($queryParams['hal']);
+$queryBase = http_build_query($queryParams);
+$pageUrl = function ($p) use ($queryBase) {
+    return '?' . ($queryBase !== '' ? $queryBase . '&' : '') . 'hal=' . $p;
+};
 
 /* ===============================
    GRAFIK PER RW
 ================================ */
 $rw_label = [];
-$rw_data = [];
+$rw_data  = [];
 
-$q = $conn->query("
-    SELECT rw, COUNT(*) jumlah
-    FROM usulan_warga
-    $where
-    GROUP BY rw
-    ORDER BY rw
-");
-while ($d = $q->fetch_assoc()) {
-    $rw_label[] = 'RW '.$d['rw'];
-    $rw_data[] = $d['jumlah'];
+$result = execQuery(
+    $conn,
+    "SELECT uw.rw, COUNT(*) jumlah FROM usulan_warga uw $whereClause GROUP BY uw.rw ORDER BY uw.rw",
+    $paramTypes, $params
+);
+while ($d = $result->fetch_assoc()) {
+    $rw_label[] = 'RW ' . $d['rw'];
+    $rw_data[]  = (int) $d['jumlah'];
 }
 
 /* ===============================
    GRAFIK PER OPD
 ================================ */
 $opd_label = [];
-$opd_data = [];
+$opd_data  = [];
 
-$q = $conn->query("
-    SELECT perangkat_daerah, COUNT(*) jumlah
-    FROM usulan_warga
-    $where
-    GROUP BY perangkat_daerah
-    ORDER BY jumlah DESC
-");
-while ($d = $q->fetch_assoc()) {
+$result = execQuery(
+    $conn,
+    "SELECT uw.perangkat_daerah, COUNT(*) jumlah FROM usulan_warga uw $whereClause GROUP BY uw.perangkat_daerah ORDER BY jumlah DESC",
+    $paramTypes, $params
+);
+while ($d = $result->fetch_assoc()) {
     $opd_label[] = $d['perangkat_daerah'];
-    $opd_data[] = $d['jumlah'];
+    $opd_data[]  = (int) $d['jumlah'];
 }
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<link rel="icon" href="../favicon.ico?v=2" type="image/x-icon">
 <meta charset="UTF-8">
-<title>Dashboard Kelurahan</title>
+<title>Dashboard Kelurahan | SIMPAN - Sistim Informasi Musrenbang Pandanwangi</title>
 
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body class="bg-light">
 <div class="container-fluid p-4">
+<div class="fs-3 fw-bold text-primary mb-2">SIMPAN</div>
 
-<h4 class="mb-3">🏛️ Dashboard Kelurahan</h4>
+<p class="text-secondary mb-3">SIMPAN - Sistim Informasi Musrenbang Pandanwangi</p>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">🏛️ Dashboard Kelurahan</h4>
+    <a href="../logout.php" class="btn btn-outline-danger btn-sm">🚪 Logout</a>
+</div>
 
 <!-- FILTER -->
+<?php if ($isAdmin): ?>
+<section class="card mb-3"><div class="card-body py-2 px-3">
+    <?php if (!empty($_SESSION['deadline_saved'])): unset($_SESSION['deadline_saved']); ?>
+    <div class="small text-success mb-2" role="status">Deadline berhasil disimpan.</div>
+    <?php endif; ?>
+    <form method="post" action="deadline.php" class="d-flex flex-wrap align-items-center gap-2">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['deadline_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+        <label for="proposalDeadline" class="fw-semibold small mb-0">Deadline Usulan RW</label>
+        <span class="badge <?= $proposalClosed ? 'bg-danger' : 'bg-success' ?>"><?= $proposalClosed ? 'Ditutup' : 'Dibuka' ?></span>
+        <input type="date" id="proposalDeadline" name="deadline" class="form-control form-control-sm" style="width:160px;max-width:100%" aria-describedby="deadlineHint" value="<?= $proposalDeadline ? $proposalDeadline->format('Y-m-d') : '' ?>">
+        <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+        <small id="deadlineHint" class="text-secondary">23:59:59 WIB · Kosongkan untuk tanpa batas.</small>
+    </form>
+</div></section>
+<?php endif; ?>
 <form method="get" class="row g-2 mb-3">
 
     <div class="col-md-2">
@@ -129,14 +231,11 @@ while ($d = $q->fetch_assoc()) {
         <label class="form-label">RW</label>
         <select name="rw" class="form-select" onchange="this.form.submit()">
             <option value="">Semua RW</option>
-            <?php
-            $q = $conn->query("SELECT DISTINCT rw FROM usulan_warga ORDER BY rw");
-            while ($r = $q->fetch_assoc()):
-            ?>
-            <option value="<?= $r['rw'] ?>" <?= ($filter_rw==$r['rw']?'selected':'') ?>>
-                RW <?= $r['rw'] ?>
+            <?php foreach ($all_rw as $rwv): ?>
+            <option value="<?= $rwv ?>" <?= ($filter_rw==$rwv?'selected':'') ?>>
+                RW <?= $rwv ?>
             </option>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         </select>
     </div>
 
@@ -147,18 +246,25 @@ while ($d = $q->fetch_assoc()) {
             <option value="0" <?= ($filter_rt===0?'selected':'') ?>>Level RW</option>
             <?php
             if ($filter_rw):
-                $q = $conn->query("
-                    SELECT DISTINCT no_rt 
+                $stmt_rt = $conn->prepare("
+                    SELECT DISTINCT no_rt
                     FROM usulan_warga
-                    WHERE rw=$filter_rw
+                    WHERE rw = ? AND is_deleted = 0
                     ORDER BY no_rt
                 ");
-                while ($r = $q->fetch_assoc()):
+                $stmt_rt->bind_param("i", $filter_rw);
+                $stmt_rt->execute();
+                $res_rt = $stmt_rt->get_result();
+                while ($r = $res_rt->fetch_assoc()):
             ?>
             <option value="<?= $r['no_rt'] ?>" <?= ($filter_rt==$r['no_rt']?'selected':'') ?>>
                 RT <?= $r['no_rt'] ?>
             </option>
-            <?php endwhile; endif; ?>
+            <?php
+                endwhile;
+                $stmt_rt->close();
+                endif;
+            ?>
         </select>
     </div>
 
@@ -166,19 +272,12 @@ while ($d = $q->fetch_assoc()) {
         <label class="form-label">Perangkat Daerah</label>
         <select name="opd" class="form-select" onchange="this.form.submit()">
             <option value="">Semua Perangkat</option>
-            <?php
-            $q = $conn->query("
-                SELECT DISTINCT perangkat_daerah 
-                FROM usulan_warga 
-                ORDER BY perangkat_daerah
-            ");
-            while ($r = $q->fetch_assoc()):
-            ?>
-            <option value="<?= htmlspecialchars($r['perangkat_daerah']) ?>"
-                <?= ($filter_opd==$r['perangkat_daerah']?'selected':'') ?>>
-                <?= htmlspecialchars($r['perangkat_daerah']) ?>
+            <?php foreach ($all_opd as $opdv): ?>
+            <option value="<?= htmlspecialchars($opdv) ?>"
+                <?= ($filter_opd==$opdv?'selected':'') ?>>
+                <?= htmlspecialchars($opdv) ?>
             </option>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         </select>
     </div>
 
@@ -190,7 +289,7 @@ while ($d = $q->fetch_assoc()) {
         <?= strtoupper($jenis) ?>
         <?= $filter_rw ? " | RW $filter_rw" : "" ?>
         <?= ($filter_rt !== null ? ($filter_rt==0 ? " | Level RW" : " | RT $filter_rt") : "") ?>
-        <?= $filter_opd ? " | ".$filter_opd : "" ?>
+        <?= $filter_opd ? " | ".htmlspecialchars($filter_opd) : "" ?>
     </strong>
 </p>
 
@@ -237,52 +336,467 @@ while ($d = $q->fetch_assoc()) {
 <!-- TABEL -->
 <div class="card shadow-sm">
 <div class="card-body">
-<h6>Daftar Usulan</h6>
 
-<table class="table table-bordered table-sm">
-<thead>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="mb-0">Daftar Usulan</h6>
+    <?php if ($isAdmin): ?>
+    <button class="btn btn-primary btn-sm" onclick="openModal('create')">
+        ➕ Tambah Usulan
+    </button>
+    <?php endif; ?>
+</div>
+
+<div class="table-responsive">
+<table class="table table-bordered table-sm table-hover">
+<thead class="table-light">
 <tr>
     <th>No</th>
     <th>Jenis</th>
     <th>RW</th>
     <th>RT</th>
+    <th>Usulan (ID)</th>
     <th>Permasalahan</th>
     <th>Perangkat</th>
     <th>Volume</th>
     <th>Subtotal</th>
     <th>Tanggal</th>
+    <?php if ($isAdmin): ?>
+    <th class="text-center" style="width:100px">Aksi</th>
+    <?php endif; ?>
 </tr>
 </thead>
-<tbody>
+<tbody id="tabelBody">
 <?php
-$no = 1;
-$q = $conn->query("
-    SELECT jenis_usulan,rw,no_rt,permasalahan,perangkat_daerah,volume,subtotal,created_at
-    FROM usulan_warga
-    $where
-    ORDER BY rw,no_rt,created_at DESC
-");
-while ($d = $q->fetch_assoc()):
+$no = $offset + 1;
+$result = execQuery(
+    $conn,
+    "SELECT uw.id, uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
+            COALESCE(um.uraian, '-') AS uraian,
+            uw.permasalahan, uw.perangkat_daerah,
+            uw.volume, uw.subtotal, uw.created_at
+     FROM usulan_warga uw
+     LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
+     $whereClause
+     ORDER BY uw.rw, uw.no_rt, uw.created_at DESC
+     LIMIT $per_page OFFSET $offset",
+    $paramTypes, $params
+);
+while ($d = $result->fetch_assoc()):
 ?>
-<tr>
+<tr id="row-<?= $d['id'] ?>">
     <td><?= $no++ ?></td>
     <td><?= strtoupper($d['jenis_usulan']) ?></td>
     <td><?= $d['rw'] ?></td>
     <td><?= $d['no_rt'] ?></td>
+    <td><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small></td>
     <td><?= htmlspecialchars($d['permasalahan']) ?></td>
     <td><?= htmlspecialchars($d['perangkat_daerah']) ?></td>
     <td><?= $d['volume'] ?></td>
     <td>Rp <?= number_format($d['subtotal'],0,',','.') ?></td>
     <td><?= date('d-m-Y H:i', strtotime($d['created_at'])) ?></td>
+    <td class="text-center">
+        <?php if ($isAdmin): ?>
+        <button class="btn btn-warning btn-sm" onclick="openModal('edit', <?= $d['id'] ?>)" title="Edit">
+            ✏️
+        </button>
+        <button class="btn btn-danger btn-sm" onclick="hapus(<?= $d['id'] ?>, '<?= htmlspecialchars(addslashes($d['permasalahan'])) ?>')" title="Hapus">
+            🗑️
+        </button>
+        <?php endif; ?>
+    </td>
 </tr>
 <?php endwhile; ?>
 </tbody>
 </table>
+<?php if ($total_halaman > 1): ?>
+<nav class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3" aria-label="Navigasi halaman daftar usulan">
+    <small class="text-muted">Halaman <?= $hal ?> dari <?= $total_halaman ?> (<?= $total_usulan ?> usulan)</small>
+    <ul class="pagination pagination-sm mb-0">
+        <li class="page-item <?= $hal <= 1 ? 'disabled' : '' ?>">
+            <a class="page-link" href="<?= htmlspecialchars($pageUrl($hal - 1), ENT_QUOTES, 'UTF-8') ?>">Sebelumnya</a>
+        </li>
+        <?php for ($p = max(1, $hal - 2); $p <= min($total_halaman, $hal + 2); $p++): ?>
+        <li class="page-item <?= $p === $hal ? 'active' : '' ?>">
+            <a class="page-link" href="<?= htmlspecialchars($pageUrl($p), ENT_QUOTES, 'UTF-8') ?>"><?= $p ?></a>
+        </li>
+        <?php endfor; ?>
+        <li class="page-item <?= $hal >= $total_halaman ? 'disabled' : '' ?>">
+            <a class="page-link" href="<?= htmlspecialchars($pageUrl($hal + 1), ENT_QUOTES, 'UTF-8') ?>">Berikutnya</a>
+        </li>
+    </ul>
+</nav>
+<?php endif; ?>
+</div>
 
 </div>
 </div>
 
 </div>
+
+<!-- ============================================================
+     MODAL CREATE / EDIT
+============================================================ -->
+<div class="modal fade" id="crudModal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-lg">
+<div class="modal-content">
+
+    <div class="modal-header">
+        <h5 class="modal-title" id="modalTitle">Tambah Usulan</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+
+    <form id="crudForm" onsubmit="return submitForm(event)">
+    <input type="hidden" name="action" id="formAction" value="create">
+    <input type="hidden" name="id" id="formId">
+
+    <div class="modal-body">
+
+        <!-- Jenis & RW & RT -->
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <label class="form-label">Jenis Usulan <span class="text-danger">*</span></label>
+                <select name="jenis_usulan" id="f_jenis" class="form-select" required onchange="toggleRtField()">
+                    <option value="">-- Pilih --</option>
+                    <option value="rt">RT Berkelas</option>
+                    <option value="musrenbang">Musrenbang</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">RW <span class="text-danger">*</span></label>
+                <select name="rw" id="f_rw" class="form-select" required>
+                    <option value="">-- Pilih --</option>
+                    <?php foreach ($all_rw as $rwv): ?>
+                    <option value="<?= $rwv ?>">RW <?= $rwv ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-4" id="div_rt">
+                <label class="form-label">No RT</label>
+                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" value="0">
+            </div>
+        </div>
+
+        <!-- Perangkat & Usulan -->
+        <div class="row mb-3">
+            <div class="col-md-6">
+                <label class="form-label">Perangkat Daerah <span class="text-danger">*</span></label>
+                <select name="perangkat_daerah" id="f_perangkat" class="form-select" required onchange="loadUraian()">
+                    <option value="">-- Pilih --</option>
+                    <?php foreach ($all_opd as $opdv): ?>
+                    <option value="<?= htmlspecialchars($opdv) ?>"><?= htmlspecialchars($opdv) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Uraian / Usulan <span class="text-danger">*</span></label>
+                <select name="usulan_id" id="f_usulan_id" class="form-select" required onchange="fillHarga()">
+                    <option value="">-- Pilih Perangkat Dahulu --</option>
+                    <?php foreach ($all_usulan as $u): ?>
+                    <option value="<?= $u['id'] ?>"
+                            data-harga="<?= $u['harga'] ?>"
+                            data-perangkat="<?= htmlspecialchars($u['perangkat_daerah']) ?>">
+                        <?= htmlspecialchars($u['uraian']) ?>
+                    </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        </div>
+
+        <!-- Volume & Harga & Subtotal -->
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <label class="form-label">Volume <span class="text-danger">*</span></label>
+                <input type="number" name="volume" id="f_volume" class="form-control" min="1" required oninput="hitungSubtotal()">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Harga Satuan</label>
+                <input type="text" id="f_harga_display" class="form-control" readonly placeholder="—">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Subtotal</label>
+                <input type="text" id="f_subtotal_display" class="form-control" readonly placeholder="Rp 0">
+            </div>
+        </div>
+
+        <!-- Permasalahan -->
+        <div class="mb-3">
+            <label class="form-label">Permasalahan <span class="text-danger">*</span></label>
+            <textarea name="permasalahan" id="f_permasalahan" class="form-control" rows="3" required placeholder="Jelaskan permasalahan..."></textarea>
+        </div>
+
+        <!-- Kelompok Sasaran -->
+        <div class="mb-3">
+            <label class="form-label">Kelompok Sasaran</label>
+            <textarea name="kelompok_sasaran" id="f_kelompok" class="form-control" rows="2" placeholder="Contoh: Warga RT 05 RW 08"></textarea>
+        </div>
+
+        <!-- Alamat -->
+        <div class="mb-3">
+            <label class="form-label">Alamat Lokasi</label>
+            <textarea name="alamat" id="f_alamat" class="form-control" rows="2" placeholder="Alamat lokasi kegiatan"></textarea>
+        </div>
+
+    </div>
+
+    <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-primary" id="btnSubmit">💾 Simpan</button>
+    </div>
+
+    </form>
+
+</div>
+</div>
+</div>
+
+<!-- ============================================================
+     MODAL KONFIRMASI HAPUS
+============================================================ -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-sm modal-dialog-centered">
+<div class="modal-content">
+
+    <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title">⚠️ Konfirmasi Hapus</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+    </div>
+
+    <div class="modal-body text-center">
+        <p>Yakin ingin menyembunyikan usulan ini?</p>
+        <p class="text-muted small" id="deleteInfo"></p>
+    </div>
+
+    <div class="modal-footer justify-content-center">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btnConfirmDelete">🙈 Sembunyikan</button>
+    </div>
+
+</div>
+</div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="position-fixed top-0 end-0 p-3" style="z-index:9999;display:none">
+    <div class="alert alert-success alert-dismissible fade show" role="alert" id="toastMsg">
+        <span id="toastText"></span>
+        <button type="button" class="btn-close" onclick="document.getElementById('toast').style.display='none'"></button>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+/* ==============================
+   DATA DUKUNG DARI PHP
+============================== */
+const allUraian = <?= json_encode($all_usulan) ?>;
+let crudModal, deleteModal;
+let deleteId = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    crudModal   = new bootstrap.Modal(document.getElementById('crudModal'));
+    deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
+});
+
+/* ==============================
+   TOAST
+============================== */
+function showToast(msg, isError) {
+    const el = document.getElementById('toast');
+    const box = el.querySelector('.alert');
+    box.className = 'alert alert-' + (isError ? 'danger' : 'success') + ' alert-dismissible fade show';
+    document.getElementById('toastText').textContent = msg;
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 4000);
+}
+
+/* ==============================
+   TOGGLE RT FIELD
+============================== */
+function toggleRtField() {
+    const jenis = document.getElementById('f_jenis').value;
+    document.getElementById('div_rt').style.display = (jenis === 'rt') ? '' : 'none';
+    const tipe = jenis === 'rt' ? 'RTB' : 'Musrenbang';
+    const perangkat = document.getElementById('f_perangkat');
+    perangkat.innerHTML = '<option value="">-- Pilih --</option>';
+    const opds = [...new Set(allUraian.filter(u => u.tipe === tipe).map(u => u.perangkat_daerah))];
+    opds.filter(Boolean).sort().forEach(opd => {
+        const option = document.createElement('option');
+        option.value = opd;
+        option.textContent = opd;
+        perangkat.appendChild(option);
+    });
+    loadUraian();
+}
+
+/* ==============================
+   FILTER URAIAN BY PERANGKAT
+============================== */
+function loadUraian() {
+    const perangkat = document.getElementById('f_perangkat').value;
+    const sel = document.getElementById('f_usulan_id');
+    sel.innerHTML = '<option value="">-- Memuat... --</option>';
+
+    const tipe = document.getElementById('f_jenis').value === 'rt' ? 'RTB' : 'Musrenbang';
+    const filtered = allUraian.filter(u => u.perangkat_daerah === perangkat && u.tipe === tipe);
+    sel.innerHTML = '<option value="">-- Pilih Uraian --</option>';
+    filtered.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = u.uraian;
+        opt.dataset.harga = u.harga;
+        opt.dataset.perangkat = u.perangkat_daerah;
+        sel.appendChild(opt);
+    });
+
+    document.getElementById('f_harga_display').value = '';
+    document.getElementById('f_subtotal_display').value = '';
+}
+
+/* ==============================
+   FILL HARGA & SUBTOTAL
+============================== */
+function fillHarga() {
+    const sel = document.getElementById('f_usulan_id');
+    const opt = sel.options[sel.selectedIndex];
+    const harga = opt.dataset.harga || 0;
+    document.getElementById('f_harga_display').value = harga ? 'Rp ' + Number(harga).toLocaleString('id-ID') : '—';
+    hitungSubtotal();
+}
+
+function hitungSubtotal() {
+    const sel = document.getElementById('f_usulan_id');
+    const opt = sel.options[sel.selectedIndex];
+    const harga = parseInt(opt.dataset.harga) || 0;
+    const vol   = parseInt(document.getElementById('f_volume').value) || 0;
+    const sub   = harga * vol;
+    document.getElementById('f_subtotal_display').value = sub ? 'Rp ' + sub.toLocaleString('id-ID') : 'Rp 0';
+}
+
+/* ==============================
+   OPEN MODAL CREATE / EDIT
+============================== */
+function openModal(mode, id) {
+    document.getElementById('crudForm').reset();
+    toggleRtField();
+    document.getElementById('formAction').value = (mode === 'edit') ? 'update' : 'create';
+    document.getElementById('formId').value = '';
+    document.getElementById('modalTitle').textContent = (mode === 'edit') ? 'Edit Usulan' : 'Tambah Usulan';
+    document.getElementById('btnSubmit').textContent = (mode === 'edit') ? '💾 Update' : '💾 Simpan';
+    document.getElementById('div_rt').style.display = 'none';
+    document.getElementById('f_harga_display').value = '';
+    document.getElementById('f_subtotal_display').value = '';
+
+    /* reset uraian dropdown */
+    document.getElementById('f_usulan_id').innerHTML = '<option value="">-- Pilih Perangkat Dahulu --</option>';
+
+    if (mode === 'edit' && id) {
+        fetch('crud.php?action=get&id=' + id)
+            .then(r => r.json())
+            .then(j => {
+                if (!j.ok) { showToast(j.msg, true); return; }
+                const d = j.data;
+                document.getElementById('formId').value = d.id;
+                document.getElementById('f_jenis').value = d.jenis_usulan;
+                toggleRtField();
+                document.getElementById('f_rw').value = d.rw;
+                document.getElementById('f_no_rt').value = d.no_rt;
+                document.getElementById('f_perangkat').value = d.perangkat_daerah;
+
+                /* isi dropdown uraian */
+                loadUraian();
+                /* set value setelah load */
+                setTimeout(() => {
+                    document.getElementById('f_usulan_id').value = d.usulan_id;
+                    fillHarga();
+                }, 50);
+
+                document.getElementById('f_volume').value = d.volume;
+                document.getElementById('f_permasalahan').value = d.permasalahan;
+                document.getElementById('f_kelompok').value = d.kelompok_sasaran || '';
+                document.getElementById('f_alamat').value = d.alamat || '';
+
+                hitungSubtotal();
+            });
+    }
+
+    crudModal.show();
+}
+
+/* ==============================
+   SUBMIT FORM (CREATE / UPDATE)
+============================== */
+function submitForm(e) {
+    e.preventDefault();
+    const form = document.getElementById('crudForm');
+    const fd   = new FormData(form);
+
+    const btn = document.getElementById('btnSubmit');
+    btn.disabled = true;
+    btn.textContent = '⏳ Menyimpan...';
+
+    fetch('crud.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(j => {
+            btn.disabled = false;
+            btn.textContent = fd.get('action') === 'update' ? '💾 Update' : '💾 Simpan';
+            if (j.ok) {
+                showToast(j.msg, false);
+                crudModal.hide();
+                setTimeout(() => location.reload(), 800);
+            } else {
+                showToast(j.msg, true);
+            }
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.textContent = '💾 Simpan';
+            showToast('Terjadi kesalahan jaringan', true);
+        });
+
+    return false;
+}
+
+/* ==============================
+   DELETE
+============================== */
+function hapus(id, info) {
+    deleteId = id;
+    document.getElementById('deleteInfo').textContent = info;
+    deleteModal.show();
+}
+
+document.getElementById('btnConfirmDelete').addEventListener('click', function() {
+    if (!deleteId) return;
+
+    const btn = this;
+    btn.disabled = true;
+    btn.textContent = '⏳ Menyembunyikan...';
+
+    const fd = new FormData();
+    fd.append('action', 'delete');
+    fd.append('id', deleteId);
+
+    fetch('crud.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(j => {
+            btn.disabled = false;
+            btn.textContent = '🙈 Sembunyikan';
+            if (j.ok) {
+                showToast(j.msg, false);
+                deleteModal.hide();
+                const row = document.getElementById('row-' + deleteId);
+                if (row) row.remove();
+            } else {
+                showToast(j.msg, true);
+            }
+        })
+        .catch(() => {
+            btn.disabled = false;
+            btn.textContent = '🙈 Sembunyikan';
+            showToast('Gagal menghapus data', true);
+        });
+});
+</script>
 
 <script>
 new Chart(document.getElementById('chartRW'), {

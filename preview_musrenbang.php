@@ -10,11 +10,12 @@ if (!isset($_SESSION['login'], $_SESSION['rw'])) {
 $rw = (int) $_SESSION['rw'];
 
 $sql = "
-SELECT *
-FROM usulan_warga
-WHERE jenis_usulan = 'musrenbang'
-  AND rw = ?
-ORDER BY id ASC
+SELECT u.*, m.uraian, (u.volume * m.harga) AS biaya_kamus
+FROM usulan_warga u
+LEFT JOIN usulan_musrenbang m ON m.id = u.usulan_id
+WHERE u.jenis_usulan = 'musrenbang'
+  AND u.is_deleted = 0 AND u.rw = ?
+ORDER BY u.id ASC
 ";
 $stmt = $conn->prepare($sql);
 $stmt->bind_param('i', $rw);
@@ -25,18 +26,7 @@ if ($res->num_rows === 0) {
     die('Tidak ada usulan Musrenbang untuk RW ini.');
 }
 
-/* helper: tentukan sheet */
-function tentukanSheet($perangkat_daerah) {
-    $pd = strtolower(trim((string)$perangkat_daerah));
-    if (
-        $pd === '' ||
-        strpos($pd, 'kelurahan') !== false ||
-        strpos($pd, 'kecamatan') !== false
-    ) {
-        return 'Form 2.5'; // Kelurahan
-    }
-    return 'Form 2.4'; // OPD lain
-}
+
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -61,7 +51,8 @@ th { background:#e5e7eb; }
 <body>
 
 <div class="box">
-<h2>Preview Usulan Musrenbang</h2>
+<h2>Preview Usulan Musrenbang — Form 2.3</h2>
+<p>Seluruh usulan RW direkap dalam satu formulir (Lampiran Berita Acara Rembug RW).</p>
 <p><b>RW <?= $rw ?></b></p>
 
 <table>
@@ -84,16 +75,16 @@ $no = 1;
 $invalid = 0;
 
 while ($r = $res->fetch_assoc()) {
-    $sheet = tentukanSheet($r['perangkat_daerah']);
-    $badgeSheet = ($sheet === 'Form 2.4') ? 'badge-opd' : 'badge-kel';
+    $sheet = 'Form 2.3';
+    $badgeSheet = 'badge-opd';
 
     // validasi minimal (OPD/Kelurahan boleh kosong)
     $error = [];
     if (empty($r['permasalahan'])) $error[] = 'Permasalahan';
-    if (empty($r['usulan_id']))    $error[] = 'Usulan';
+    if (empty($r['usulan_id']) || empty($r['uraian'])) $error[] = 'Usulan';
     if (empty($r['alamat']))       $error[] = 'Lokasi';
     if (empty($r['volume']))       $error[] = 'Volume';
-    if (empty($r['subtotal']))     $error[] = 'Anggaran';
+    if (empty($r['biaya_kamus']))  $error[] = 'Anggaran';
 
     if ($error) {
         $status = 'Kurang: '.implode(', ', $error);
@@ -107,10 +98,10 @@ while ($r = $res->fetch_assoc()) {
 <tr>
     <td><?= $no ?></td>
     <td><?= htmlspecialchars($r['permasalahan']) ?></td>
-    <td><?= htmlspecialchars($r['usulan_id']) ?></td>
+    <td><?= htmlspecialchars($r['uraian'] ?? '-') ?></td>
     <td><?= htmlspecialchars($r['alamat']) ?></td>
     <td><?= htmlspecialchars($r['volume']) ?></td>
-    <td><?= number_format((int)$r['subtotal'],0,',','.') ?></td>
+    <td><?= number_format((float)$r['biaya_kamus'],0,',','.') ?></td>
     <td><?= htmlspecialchars($r['perangkat_daerah'] ?: '-') ?></td>
     <td><span class="badge <?= $badgeSheet ?>"><?= $sheet ?></span></td>
     <td><span class="badge <?= $badgeStatus ?>"><?= $status ?></span></td>
@@ -131,7 +122,7 @@ Silakan perbaiki sebelum export.
 </p>
 <?php else: ?>
 <form action="export_excel_musrenbang.php" method="get" target="_blank">
-    <button type="submit" class="btn btn-export">Export Excel Musrenbang</button>
+    <button type="submit" class="btn btn-export">Export Excel Musrenbang — Form 2.3</button>
 </form>
 <?php endif; ?>
 

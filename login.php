@@ -4,22 +4,52 @@ session_start();
 $error = "";
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    $rw = $_POST["rw"] ?? "";
+    $role = $_POST["role"] ?? "rw";
     $password = $_POST["password"] ?? "";
 
-    if ($rw === "" || $password === "") {
-        $error = "RW dan Password wajib dipilih";
-    } else {
-        $password_benar = "Pandanwangi" . $rw;
+    if ($role === "kelurahan" || $role === "lpmk") {
+        /* ===== LOGIN KELURAHAN / LPMK ===== */
+        $username = $_POST["username"] ?? "";
 
-        if ($password === $password_benar) {
+        if ($username === "" || $password === "") {
+            $error = "Username dan Password wajib diisi";
+        } elseif ($username === "kelurahan" && $password === "478948") {
             $_SESSION["login"] = true;
-            $_SESSION["rw"] = (int)$rw;
+            $_SESSION["role"] = "kelurahan";
+            $_SESSION["user"] = "kelurahan";
 
-            header("Location: index.php");
+            header("Location: kelurahan/index.php");
+            exit;
+        } elseif ($username === "LPMK" && $password === "lpmk3005") {
+            $_SESSION["login"] = true;
+            $_SESSION["role"] = "lpmk";
+            $_SESSION["user"] = "LPMK";
+
+            header("Location: kelurahan/index.php");
             exit;
         } else {
-            $error = "RW atau Password salah";
+            $error = "Username atau Password salah";
+        }
+    } else {
+        /* ===== LOGIN RW ===== */
+        $rw = $_POST["rw"] ?? "";
+
+        if ($rw === "" || $password === "") {
+            $error = "RW dan Password wajib dipilih";
+        } else {
+            $suffix = ((int)$rw % 2 === 1) ? "a" : "b";
+            $password_benar = "Pandanwangi" . $rw . $suffix;
+
+            if ($password === $password_benar) {
+                $_SESSION["login"] = true;
+                $_SESSION["role"] = "rw";
+                $_SESSION["rw"] = (int)$rw;
+
+                header("Location: index.php");
+                exit;
+            } else {
+                $error = "RW atau Password salah";
+            }
         }
     }
 }
@@ -27,8 +57,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<link rel="icon" href="favicon.ico?v=2" type="image/x-icon">
 <meta charset="UTF-8">
-<title>Login RW</title>
+<title>Login | SIMPAN - Sistim Informasi Musrenbang Pandanwangi</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -52,9 +83,25 @@ body {
     box-shadow: 0 10px 25px rgba(0,0,0,0.08);
 }
 
-.login-box h2 {
+.login-brand {
     text-align: center;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
+}
+
+.login-logo {
+    margin: 0 0 8px;
+    color: #123caa;
+    font-size: 44px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    line-height: 1.1;
+}
+
+.login-tagline {
+    margin: 0;
+    color: #475569;
+    font-size: 14px;
+    line-height: 1.5;
 }
 
 .form-group {
@@ -110,35 +157,85 @@ button:hover {
 <body>
 
 <div class="login-box">
-    <h2>Login RW</h2>
+    <header class="login-brand">
+        <h1 class="login-logo">SIMPAN</h1>
+        <p class="login-tagline">Sistim Informasi Musrenbang<br>Pandanwangi</p>
+    </header>
 
     <?php if ($error): ?>
         <div class="error"><?= htmlspecialchars($error) ?></div>
     <?php endif; ?>
 
-    <form method="post">
+    <!-- ROLE SELECTOR -->
+    <div class="form-group">
+        <label>Login Sebagai</label>
+        <select name="role" id="loginRole" onchange="toggleRole()" required>
+            <option value="rw">RW</option>
+            <option value="kelurahan">Kelurahan</option>
+            <option value="lpmk">LPMK</option>
+        </select>
+    </div>
 
-        <div class="form-group">
-            <label>Nomor RW</label>
-            <select name="rw" required>
-                <option value="">-- Pilih RW --</option>
-                <?php for ($i = 1; $i <= 14; $i++): ?>
-                    <option value="<?= $i ?>">RW <?= $i ?></option>
-                <?php endfor; ?>
-            </select>
+    <form method="post" id="loginForm">
+        <input type="hidden" name="role" id="roleInput" value="rw">
+
+        <!-- FIELD RW -->
+        <div id="fieldRW">
+            <div class="form-group">
+                <label>Nomor RW</label>
+                <select name="rw" required>
+                    <option value="">-- Pilih RW --</option>
+                    <?php for ($i = 1; $i <= 14; $i++): ?>
+                        <option value="<?= $i ?>">RW <?= $i ?></option>
+                    <?php endfor; ?>
+                </select>
+            </div>
+        </div>
+
+        <!-- FIELD KELURAHAN -->
+        <div id="fieldKelurahan" style="display:none">
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text"
+                       name="username"
+                       placeholder="Masukkan username"
+                       autocomplete="off">
+            </div>
         </div>
 
         <div class="form-group">
             <label>Password</label>
             <input type="password"
                    name="password"
-                   placeholder="Pandanwangi{RW}"
+                   placeholder="Masukkan password"
                    required>
         </div>
 
         <button type="submit">Login</button>
     </form>
 </div>
+
+<script>
+function toggleRole() {
+    const role = document.getElementById('loginRole').value;
+    document.getElementById('roleInput').value = role;
+    document.getElementById('fieldRW').style.display = (role === 'rw') ? '' : 'none';
+    document.getElementById('fieldKelurahan').style.display = (role === 'kelurahan' || role === 'lpmk') ? '' : 'none';
+
+    /* toggle required */
+    const rwSelect = document.querySelector('#fieldRW select');
+    const kelInput = document.querySelector('#fieldKelurahan input');
+    if (role === 'rw') {
+        rwSelect.required = true;
+        kelInput.required = false;
+        kelInput.value = '';
+    } else {
+        rwSelect.required = false;
+        rwSelect.value = '';
+        kelInput.required = true;
+    }
+}
+</script>
 
 </body>
 </html>

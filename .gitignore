@@ -3,3 +3,7 @@
 .env
 /storage
 *.log
+*.xlsx
+uploads/*
+.freebuff/
+.cloud-attachments/
