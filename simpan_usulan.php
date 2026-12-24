@@ -48,8 +48,12 @@ if (!$jenis || !$perangkat || !$usulan_id || $volume <= 0) {
     die("Data tidak lengkap");
 }
 
-if ($jenis === 'rt' && !$no_rt) {
-    die("No RT wajib diisi untuk RT Berkelas");
+if ($jenis === 'rt' && ($no_rt === null || $no_rt === '' || (int) $no_rt < 1 || (int) $no_rt > 21)) {
+    die("No RT wajib diisi untuk RT Berkelas (1-21)");
+}
+
+if ($jenis === 'musrenbang' && ($no_rt === null || $no_rt === '' || (int) $no_rt < 0 || (int) $no_rt > 21)) {
+    die("No RT wajib diisi untuk Musrenbang (0-21)");
 }
 
 if ($permasalahan === '') {

@@ -733,6 +733,7 @@ input[list]::-webkit-calendar-picker-indicator {
                     </label>
                     <select id="no_rt" name="no_rt" class="form-select">
                         <option value="">-- Pilih RT --</option>
+                        <option value="0" data-jenis="musrenbang" hidden>RT 00 (Lingkup RW)</option>
                         <?php for ($i = 1; $i <= 21; $i++): ?>
                             <option value="<?= $i ?>">RT <?= sprintf("%02d", $i) ?></option>
                         <?php endfor; ?>
@@ -1038,7 +1039,9 @@ input[list]::-webkit-calendar-picker-indicator {
        JENIS USULAN
     ================================================ */
     jenis.addEventListener('change', function() {
-        if (jenis.value === 'rt') {
+        var isRT = jenis.value === 'rt';
+        var isMusrenbang = jenis.value === 'musrenbang';
+        if (isRT || isMusrenbang) {
             formRT.classList.add('visible');
             noRT.required = true;
         } else {
@@ -1046,6 +1049,16 @@ input[list]::-webkit-calendar-picker-indicator {
             noRT.required = false;
             noRT.value = '';
         }
+
+        /* Opsi RT 00 hanya untuk Musrenbang (lingkup RW) */
+        for (var r = 0; r < noRT.options.length; r++) {
+            var optRT = noRT.options[r];
+            if (optRT.value === '0') {
+                optRT.hidden = !isMusrenbang;
+                optRT.disabled = !isMusrenbang;
+            }
+        }
+        if (!isMusrenbang && noRT.value === '0') noRT.value = '';
 
         perangkat.disabled = true;
         perangkat.value = '';
@@ -1268,7 +1281,7 @@ input[list]::-webkit-calendar-picker-indicator {
         var errors = [];
 
         if (!jenis.value) errors.push('Pilih jenis usulan');
-        if (jenis.value === 'rt' && !noRT.value) errors.push('Pilih nomor RT');
+        if ((jenis.value === 'rt' || jenis.value === 'musrenbang') && noRT.value === '') errors.push('Pilih nomor RT');
         if (!perangkat.value) errors.push('Pilih perangkat daerah');
         if (!usulanId.value) errors.push('Pilih uraian usulan');
         if (!volumeInput.value || parseInt(volumeInput.value) < 1) errors.push('Isi volume');
