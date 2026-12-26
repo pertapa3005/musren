@@ -48,7 +48,7 @@ function borderAll($sheet, $range) {
     ]);
 }
 
-function buildForm23Sheet($sheet, array $data, bool $nihil, int $rw, string $jenis): void
+function buildForm23Sheet($sheet, array $data, bool $nihil, int $rw, string $jenis, array $nihilRts = []): void
 {
     $isRtb = ($jenis === 'rt');
 
@@ -132,7 +132,18 @@ function buildForm23Sheet($sheet, array $data, bool $nihil, int $rw, string $jen
         $row++;
         $no++;
     }
-    if ($nihil) {
+    if ($nihilRts) {
+        foreach ($nihilRts as $nrt) {
+            $sheet->setCellValue("A$row", $no);
+            $sheet->mergeCells("B$row:K$row");
+            $sheet->setCellValueExplicit("B$row", 'NIHIL — RT ' . sprintf('%02d', $nrt) . ' tidak ada usulan', DataType::TYPE_STRING);
+            $sheet->getStyle("A$row:K$row")->getFont()->setBold(true);
+            $sheet->getStyle("B$row")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getRowDimension($row)->setRowHeight(30);
+            $row++;
+            $no++;
+        }
+    } elseif ($nihil) {
         $sheet->setCellValue("A$row", 1);
         $sheet->mergeCells("B$row:K$row");
         $sheet->setCellValue("B$row", 'NIHIL — Tidak ada usulan');
@@ -249,6 +260,30 @@ while ($r = $resRtb->fetch_assoc()) {
 $stmtRtb->close();
 
 /* ===============================
+   RT NIHIL PADA RT BERKELAS DI RW YANG SAMA
+================================ */
+$nihilRts = [];
+$sqlNihil = "
+SELECT DISTINCT n.no_rt
+FROM usulan_nihil n
+WHERE n.jenis_usulan='rt' AND n.rw=? AND n.no_rt BETWEEN 1 AND 21
+  AND NOT EXISTS (
+      SELECT 1 FROM usulan_warga uw
+      WHERE uw.rw=n.rw AND uw.no_rt=n.no_rt
+        AND uw.jenis_usulan=n.jenis_usulan AND uw.is_deleted=0
+  )
+ORDER BY n.no_rt
+";
+$stmtNihil = $conn->prepare($sqlNihil);
+$stmtNihil->bind_param('i', $rw);
+$stmtNihil->execute();
+$resNihil = $stmtNihil->get_result();
+while ($r = $resNihil->fetch_assoc()) {
+    $nihilRts[] = (int) $r['no_rt'];
+}
+$stmtNihil->close();
+
+/* ===============================
    SPREADSHEET
 ================================ */
 $spreadsheet = new Spreadsheet();
@@ -259,7 +294,7 @@ buildForm23Sheet($spreadsheet->getActiveSheet(), $data, $nihil, $rw, 'musrenbang
 
 /* SHEET 2: FORM 2.3 — REKAP USULAN RT BERKELAS DI RW TERSEBUT */
 $sheetRtb = $spreadsheet->createSheet();
-buildForm23Sheet($sheetRtb, $dataRtb, $nihilRtb, $rw, 'rt');
+buildForm23Sheet($sheetRtb, $dataRtb, $nihilRtb, $rw, 'rt', $nihilRts);
 $spreadsheet->setActiveSheetIndex(0);
 
 /* ===============================
