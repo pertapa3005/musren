@@ -99,11 +99,13 @@ $res->close();
 
 <p class="text-secondary mb-3">SIMPAN - Sistim Informasi Musrenbang Pandanwangi</p>
 
-<h4 class="mb-3">Dashboard Usulan RW <?= $rw ?></h4>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">Dashboard Usulan RW <?= $rw ?></h4>
+    <a href="../logout.php" class="btn btn-outline-danger btn-sm">🚪 Logout</a>
+</div>
 <p class="text-secondary">Usulan Musrenbang dan RT Berkelas untuk RW <?= $rw ?>.</p>
 <a href="../index.php" class="btn btn-success mb-4">Buat Usulan</a>
 <a href="../preview_cetak.php" class="btn btn-primary mb-4">Preview Cetak</a>
-<a href="../logout.php" class="btn btn-outline-danger mb-4">Logout</a>
 
 <!-- SUMMARY -->
 <div class="row mb-4">
@@ -111,7 +113,7 @@ $res->close();
         <div class="card shadow-sm">
             <div class="card-body">
                 <small>Total Usulan</small>
-                <h3><?= $total_usulan ?></h3>
+                <h4><?= $total_usulan ?></h4>
             </div>
         </div>
     </div>
@@ -119,7 +121,7 @@ $res->close();
         <div class="card shadow-sm">
             <div class="card-body">
                 <small>Total Anggaran</small>
-                <h3>Rp <?= number_format($total_anggaran,0,',','.') ?></h3>
+                <h4>Rp <?= number_format($total_anggaran,0,',','.') ?></h4>
             </div>
         </div>
     </div>
@@ -127,7 +129,7 @@ $res->close();
         <div class="card shadow-sm">
             <div class="card-body">
                 <small>RT Aktif</small>
-                <h3><?= $rt_aktif ?></h3>
+                <h4><?= $rt_aktif ?></h4>
             </div>
         </div>
     </div>
@@ -135,7 +137,7 @@ $res->close();
         <div class="card shadow-sm">
             <div class="card-body">
                 <small>Perangkat Daerah</small>
-                <h3><?= $opd ?></h3>
+                <h4><?= $opd ?></h4>
             </div>
         </div>
     </div>
@@ -165,16 +167,18 @@ $res->close();
 <!-- TABEL -->
 <div class="card shadow-sm">
 <div class="card-body">
-<h6>Daftar Usulan</h6>
+<h6 class="mb-3">Daftar Usulan</h6>
 
 <div class="table-responsive">
-<table class="table table-bordered table-sm">
-<thead>
+<table class="table table-bordered table-sm table-hover">
+<thead class="table-light">
 <tr>
     <th>No</th>
-    <th>Jenis Usulan</th>
-    <th>Permasalahan</th>
+    <th>Jenis</th>
+    <th>RW</th>
     <th>RT</th>
+    <th>Usulan (ID)</th>
+    <th>Permasalahan</th>
     <th>Perangkat</th>
     <th>Volume</th>
     <th>Subtotal</th>
@@ -191,10 +195,14 @@ $offset = ($hal - 1) * $per_page;
 $pageUrl = function ($p) { return '?hal=' . $p; };
 $no = $offset + 1;
 $q = $conn->prepare("
-    SELECT jenis_usulan,permasalahan,no_rt,perangkat_daerah,volume,subtotal,created_at
-    FROM usulan_warga
-    WHERE is_deleted=0 AND rw=?
-    ORDER BY created_at DESC
+    SELECT uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
+           COALESCE(um.uraian, '-') AS uraian,
+           uw.permasalahan, uw.perangkat_daerah,
+           uw.volume, uw.subtotal, uw.created_at
+    FROM usulan_warga uw
+    LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
+    WHERE uw.is_deleted=0 AND uw.rw=?
+    ORDER BY uw.rw, uw.no_rt, uw.created_at DESC
     LIMIT $per_page OFFSET $offset
 ");
 $q->bind_param("i", $rw);
@@ -204,9 +212,11 @@ while ($d = $r->fetch_assoc()):
 ?>
 <tr>
     <td><?= $no++ ?></td>
-    <td><?= $d['jenis_usulan'] === 'rt' ? 'RT Berkelas' : 'Musrenbang' ?></td>
-    <td><?= htmlspecialchars($d['permasalahan']) ?></td>
+    <td><?= strtoupper($d['jenis_usulan']) ?></td>
+    <td><?= $d['rw'] ?></td>
     <td><?= $d['no_rt'] ?></td>
+    <td><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small></td>
+    <td><?= htmlspecialchars($d['permasalahan']) ?></td>
     <td><?= htmlspecialchars($d['perangkat_daerah'] ?? '', ENT_QUOTES, 'UTF-8') ?></td>
     <td><?= $d['volume'] ?></td>
     <td>Rp <?= number_format($d['subtotal'],0,',','.') ?></td>
@@ -214,7 +224,7 @@ while ($d = $r->fetch_assoc()):
 </tr>
 <?php endwhile; ?>
 <?php if ($no === 1): ?>
-<tr><td colspan="8" class="text-center text-secondary py-4">Belum ada usulan untuk RW ini.</td></tr>
+<tr><td colspan="10" class="text-center text-secondary py-4">Belum ada usulan untuk RW ini.</td></tr>
 <?php endif; ?>
 </tbody>
 </table>
