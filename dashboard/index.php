@@ -79,6 +79,40 @@ while ($d = $res->fetch_assoc()) {
 }
 
 /* =========================
+   RT TANPA USULAN (NIHIL)
+========================= */
+$rt_tanpa_usulan = [];
+$tanpaConditions = ["n.rw=?", "n.no_rt BETWEEN 1 AND 21"];
+$tanpaParams     = [$rw];
+$tanpaTypes      = 'i';
+if ($jenis === 'musrenbang' || $jenis === 'rt') {
+    $tanpaConditions[] = "n.jenis_usulan=?";
+    $tanpaParams[]     = $jenis;
+    $tanpaTypes       .= 's';
+}
+if ($filter_rt !== null) {
+    $tanpaConditions[] = "n.no_rt=?";
+    $tanpaParams[]     = $filter_rt;
+    $tanpaTypes       .= 'i';
+}
+$res = execQuery(
+    $conn,
+    "SELECT DISTINCT n.rw, n.no_rt
+     FROM usulan_nihil n
+     WHERE " . implode(" AND ", $tanpaConditions) . "
+       AND NOT EXISTS (
+           SELECT 1 FROM usulan_warga uw2
+           WHERE uw2.rw=n.rw AND uw2.no_rt=n.no_rt
+             AND uw2.jenis_usulan=n.jenis_usulan AND uw2.is_deleted=0
+       )
+     ORDER BY n.rw, n.no_rt",
+    $tanpaTypes, $tanpaParams
+);
+while ($d = $res->fetch_assoc()) {
+    $rt_tanpa_usulan[] = ['rw' => (int) $d['rw'], 'no_rt' => (int) $d['no_rt']];
+}
+
+/* =========================
    DATA SUMMARY
 ========================= */
 $total_usulan_warga = (int) execQuery(
@@ -228,6 +262,22 @@ while ($r = $q->fetch_assoc()) $all_usulan[] = $r;
                 <h4><?= $opd ?></h4>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- RT TANPA USULAN -->
+<div class="card shadow-sm border-warning mb-4">
+    <div class="card-body">
+        <h6 class="mb-1">RT Tanpa Usulan <span class="badge bg-warning text-dark"><?= count($rt_tanpa_usulan) ?> RT</span></h6>
+        <?php if (empty($rt_tanpa_usulan)): ?>
+        <p class="text-muted mb-0">Tidak ada RT tanpa usulan.</p>
+        <?php else: ?>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <?php foreach ($rt_tanpa_usulan as $t): ?>
+            <span class="badge bg-warning text-dark">RW <?= $t['rw'] ?> RT <?= $t['no_rt'] ?></span>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
     </div>
 </div>
 
