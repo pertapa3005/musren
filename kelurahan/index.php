@@ -484,7 +484,7 @@ while ($d = $result->fetch_assoc()):
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
     </div>
 
-    <form id="crudForm" onsubmit="return submitForm(event)">
+    <form id="crudForm" enctype="multipart/form-data" onsubmit="return submitForm(event)">
     <input type="hidden" name="action" id="formAction" value="create">
     <input type="hidden" name="id" id="formId">
 
@@ -575,6 +575,14 @@ while ($d = $result->fetch_assoc()):
             <textarea name="alamat" id="f_alamat" class="form-control" rows="2" placeholder="Alamat lokasi kegiatan"></textarea>
         </div>
 
+        <!-- Upload Gambar -->
+        <div class="mb-3">
+            <label class="form-label">Upload Gambar</label>
+            <input type="file" name="gambar[]" id="f_gambar" class="form-control" accept="image/*" multiple>
+            <div class="form-text">Boleh lebih dari satu. Format JPG, PNG, GIF, atau WEBP. Maks 5 MB per gambar.</div>
+            <div id="f_gambar_existing" class="d-flex flex-wrap gap-2 mt-2"></div>
+        </div>
+
     </div>
 
     <div class="modal-footer">
@@ -646,6 +654,20 @@ function showToast(msg, isError) {
     document.getElementById('toastText').textContent = msg;
     el.style.display = 'block';
     setTimeout(() => el.style.display = 'none', 4000);
+}
+
+function renderExistingImages(list) {
+    const box = document.getElementById('f_gambar_existing');
+    box.innerHTML = '';
+    (list || []).forEach(g => {
+        const img = document.createElement('img');
+        img.src = '../uploads/' + encodeURIComponent(g.nama_file);
+        img.width = 80;
+        img.height = 80;
+        img.style.objectFit = 'cover';
+        img.className = 'rounded border';
+        box.appendChild(img);
+    });
 }
 
 /* ==============================
@@ -730,6 +752,7 @@ function openModal(mode, id) {
     document.getElementById('div_rt').style.display = 'none';
     document.getElementById('f_harga_display').value = '';
     document.getElementById('f_subtotal_display').value = '';
+    renderExistingImages([]);
 
     /* reset uraian dropdown */
     document.getElementById('f_usulan_id').innerHTML = '<option value="">-- Pilih Perangkat Dahulu --</option>';
@@ -740,6 +763,7 @@ function openModal(mode, id) {
             .then(j => {
                 if (!j.ok) { showToast(j.msg, true); return; }
                 const d = j.data;
+                renderExistingImages(j.gambar);
                 document.getElementById('formId').value = d.id;
                 document.getElementById('f_jenis').value = d.jenis_usulan;
                 toggleRtField();

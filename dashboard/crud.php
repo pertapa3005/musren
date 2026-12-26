@@ -14,6 +14,7 @@ $session_rw = (int) $_SESSION['rw'];
 
 require_once '../koneksi.php';
 require_once __DIR__ . '/../budget.php';
+require_once __DIR__ . '/../images.php';
 
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
@@ -36,7 +37,7 @@ if ($action === 'get') {
     $stmt->close();
 
     if (!$row) { echo json_encode(['ok'=>false,'msg'=>'Data tidak ditemukan']); exit; }
-    echo json_encode(['ok'=>true, 'data'=>$row]);
+    echo json_encode(['ok'=>true, 'data'=>$row, 'gambar'=>getUsulanImages($conn, $id)]);
     exit;
 }
 
@@ -121,7 +122,9 @@ if ($action === 'update') {
     $stmt->close();
 
     if ($ok) {
-        echo json_encode(['ok'=>true,'msg'=>'Usulan berhasil diupdate']);
+        $uploadError = saveUsulanImages($conn, $id, $_FILES['gambar'] ?? []);
+        $msg = $uploadError === null ? 'Usulan berhasil diupdate' : 'Usulan berhasil diupdate, tetapi gambar gagal: ' . $uploadError;
+        echo json_encode(['ok'=>true,'msg'=>$msg]);
     } else {
         echo json_encode(['ok'=>false,'msg'=>'Gagal update: '.$conn->error]);
     }

@@ -369,7 +369,7 @@ while ($d = $r->fetch_assoc()):
         <h5 class="modal-title">Edit Usulan</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
     </div>
-    <form id="crudForm" onsubmit="return submitForm(event)">
+    <form id="crudForm" enctype="multipart/form-data" onsubmit="return submitForm(event)">
     <input type="hidden" name="action" value="update">
     <input type="hidden" name="id" id="formId">
     <div class="modal-body">
@@ -431,6 +431,12 @@ while ($d = $r->fetch_assoc()):
             <label class="form-label">Alamat Lokasi</label>
             <textarea name="alamat" id="f_alamat" class="form-control" rows="2"></textarea>
         </div>
+        <div class="mb-3">
+            <label class="form-label">Upload Gambar</label>
+            <input type="file" name="gambar[]" id="f_gambar" class="form-control" accept="image/*" multiple>
+            <div class="form-text">Boleh lebih dari satu. Format JPG, PNG, GIF, atau WEBP. Maks 5 MB per gambar.</div>
+            <div id="f_gambar_existing" class="d-flex flex-wrap gap-2 mt-2"></div>
+        </div>
     </div>
     <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
@@ -465,6 +471,20 @@ function showToast(msg, isError) {
     document.getElementById('toastText').textContent = msg;
     el.style.display = 'block';
     setTimeout(() => el.style.display = 'none', 4000);
+}
+
+function renderExistingImages(list) {
+    const box = document.getElementById('f_gambar_existing');
+    box.innerHTML = '';
+    (list || []).forEach(g => {
+        const img = document.createElement('img');
+        img.src = '../uploads/' + encodeURIComponent(g.nama_file);
+        img.width = 80;
+        img.height = 80;
+        img.style.objectFit = 'cover';
+        img.className = 'rounded border';
+        box.appendChild(img);
+    });
 }
 
 function toggleRtField() {
@@ -525,12 +545,14 @@ function openModal(mode, id) {
     document.getElementById('formId').value = '';
     document.getElementById('f_harga_display').value = '';
     document.getElementById('f_subtotal_display').value = '';
+    renderExistingImages([]);
     if (mode === 'edit' && id) {
         fetch('crud.php?action=get&id=' + id)
             .then(r => r.json())
             .then(j => {
                 if (!j.ok) { showToast(j.msg, true); return; }
                 const d = j.data;
+                renderExistingImages(j.gambar);
                 document.getElementById('formId').value = d.id;
                 document.getElementById('f_jenis').value = d.jenis_usulan;
                 toggleRtField();
