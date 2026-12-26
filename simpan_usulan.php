@@ -33,6 +33,7 @@ if ($conn->connect_error) {
    AMBIL DATA POST
 ====================== */
 $jenis        = $_POST['jenis_usulan'] ?? '';
+$is_nihil     = !empty($_POST['nihil']);
 $no_rt        = $_POST['no_rt'] ?? null;
 $perangkat    = trim($_POST['perangkat_daerah'] ?? '');
 $usulan_id    = (int) ($_POST['usulan_id'] ?? 0);
@@ -44,8 +45,8 @@ $alamat       = trim($_POST['alamat'] ?? '');
 /* ======================
    VALIDASI DASAR
 ====================== */
-if (!$jenis || !$perangkat || !$usulan_id || $volume <= 0) {
-    die("Data tidak lengkap");
+if (!in_array($jenis, ['rt', 'musrenbang'], true)) {
+    die("Jenis usulan tidak valid");
 }
 
 if ($jenis === 'rt' && ($no_rt === null || $no_rt === '' || (int) $no_rt < 1 || (int) $no_rt > 21)) {
@@ -54,6 +55,24 @@ if ($jenis === 'rt' && ($no_rt === null || $no_rt === '' || (int) $no_rt < 1 || 
 
 if ($jenis === 'musrenbang' && ($no_rt === null || $no_rt === '' || (int) $no_rt < 0 || (int) $no_rt > 21)) {
     die("No RT wajib diisi untuk Musrenbang (0-21)");
+}
+
+if ($is_nihil) {
+    /* ======================
+       SIMPAN NIHIL
+    ====================== */
+    $no_rt = (int) $no_rt;
+    $stmt = $conn->prepare("
+        INSERT INTO usulan_nihil (jenis_usulan, rw, no_rt)
+        VALUES (?, ?, ?)
+        ON DUPLICATE KEY UPDATE created_at = CURRENT_TIMESTAMP
+    ");
+    $stmt->bind_param("sii", $jenis, $rw, $no_rt);
+    $stmt->execute();
+    $stmt->close();
+} else {
+if (!$perangkat || !$usulan_id || $volume <= 0) {
+    die("Data tidak lengkap");
 }
 
 if ($permasalahan === '') {
@@ -148,6 +167,7 @@ if (!empty($_FILES['gambar']['name'][0])) {
             $g->close();
         }
     }
+}
 }
 
 $conn->close();

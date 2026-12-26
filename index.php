@@ -739,10 +739,24 @@ input[list]::-webkit-calendar-picker-indicator {
                         <?php endfor; ?>
                     </select>
                 </div>
+
+                <!-- NIHIL -->
+                <div id="form_nihil" style="display:none;margin-top:16px">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="nihil" name="nihil" value="1">
+                        <label class="form-check-label" for="nihil">
+                            Tidak ada usulan / NIHIL untuk RT/RW ini
+                        </label>
+                    </div>
+                    <div class="form-hint">
+                        <i class="fas fa-info-circle"></i>
+                        Centang jika tidak ada usulan. Form 1.3 dan 2.3 tetap bisa dibuat dengan keterangan NIHIL.
+                    </div>
+                </div>
             </div>
 
             <!-- ===== SECTION 2: USULAN ===== -->
-            <div class="form-section" data-section="2">
+            <div class="form-section" data-section="2" id="sectionDetail">
                 <div class="section-title">
                     <i class="fas fa-file-circle-check"></i>
                     Detail Usulan
@@ -851,7 +865,7 @@ input[list]::-webkit-calendar-picker-indicator {
             </div>
 
             <!-- ===== SECTION 3: LOKASI & LAMPIRAN ===== -->
-            <div class="form-section" data-section="3">
+            <div class="form-section" data-section="3" id="sectionLokasi">
                 <div class="section-title">
                     <i class="fas fa-map-location-dot"></i>
                     Lokasi &amp; Lampiran
@@ -935,6 +949,10 @@ input[list]::-webkit-calendar-picker-indicator {
     const jenis         = document.getElementById('jenis_usulan');
     const formRT        = document.getElementById('form_rt');
     const noRT          = document.getElementById('no_rt');
+    const formNihil     = document.getElementById('form_nihil');
+    const nihil         = document.getElementById('nihil');
+    const sectionDetail = document.getElementById('sectionDetail');
+    const sectionLokasi = document.getElementById('sectionLokasi');
     const perangkat     = document.getElementById('perangkat');
     const uraianInput   = document.getElementById('uraian');
     const uraianList    = document.getElementById('list_uraian');
@@ -1060,6 +1078,10 @@ input[list]::-webkit-calendar-picker-indicator {
         }
         if (!isMusrenbang && noRT.value === '0') noRT.value = '';
 
+        formNihil.style.display = (isRT || isMusrenbang) ? '' : 'none';
+        nihil.checked = false;
+        applyNihil();
+
         perangkat.disabled = true;
         perangkat.value = '';
         uraianInput.value = '';
@@ -1071,6 +1093,17 @@ input[list]::-webkit-calendar-picker-indicator {
         loadPerangkat();
         updateSteps();
     });
+
+    /* ================================================
+       NIHIL
+    ================================================ */
+    function applyNihil() {
+        var on = nihil.checked;
+        sectionDetail.style.display = on ? 'none' : '';
+        sectionLokasi.style.display = on ? 'none' : '';
+        updateSteps();
+    }
+    nihil.addEventListener('change', applyNihil);
 
     /* ================================================
        PERANGKAT DAERAH
@@ -1282,12 +1315,14 @@ input[list]::-webkit-calendar-picker-indicator {
 
         if (!jenis.value) errors.push('Pilih jenis usulan');
         if ((jenis.value === 'rt' || jenis.value === 'musrenbang') && noRT.value === '') errors.push('Pilih nomor RT');
-        if (!perangkat.value) errors.push('Pilih perangkat daerah');
-        if (!usulanId.value) errors.push('Pilih uraian usulan');
-        if (!volumeInput.value || parseInt(volumeInput.value) < 1) errors.push('Isi volume');
-        if (!permasalahan.value.trim()) errors.push('Isi permasalahan');
-        if (!kelompok.value.trim()) errors.push('Isi kelompok sasaran');
-        if (!alamat.value.trim()) errors.push('Isi alamat lokasi');
+        if (!nihil.checked) {
+            if (!perangkat.value) errors.push('Pilih perangkat daerah');
+            if (!usulanId.value) errors.push('Pilih uraian usulan');
+            if (!volumeInput.value || parseInt(volumeInput.value) < 1) errors.push('Isi volume');
+            if (!permasalahan.value.trim()) errors.push('Isi permasalahan');
+            if (!kelompok.value.trim()) errors.push('Isi kelompok sasaran');
+            if (!alamat.value.trim()) errors.push('Isi alamat lokasi');
+        }
 
         if (errors.length > 0) {
             e.preventDefault();

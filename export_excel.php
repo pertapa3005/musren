@@ -68,7 +68,7 @@ $stmt = $conn->prepare($sql);
 $stmt->bind_param("ii", $rw, $rt);
 $stmt->execute();
 $res = $stmt->get_result();
-if ($res->num_rows === 0) die("Tidak ada data usulan");
+$nihil = ($res->num_rows === 0);
 
 /* ======================================================
    SIAPKAN DATA
@@ -139,6 +139,17 @@ $sheetR->getRowDimension($h + 1)->setRowHeight(18);
 /* DATA */
 $row = $h + 2;
 $no = 1;
+
+if ($nihil) {
+    $sheetR->setCellValue("A$row", 1);
+    $sheetR->mergeCells("B$row:K$row");
+    $sheetR->setCellValue("B$row", 'NIHIL — Tidak ada usulan');
+    $sheetR->getStyle("A$row:K$row")->getFont()->setBold(true);
+    $sheetR->getStyle("B$row")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+    $sheetR->getStyle("A$row:K$row")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+    $sheetR->getRowDimension($row)->setRowHeight(30);
+    $row++;
+}
 
 foreach ($data as $r) {
 

@@ -64,7 +64,7 @@ $stmt->bind_param('i', $rw);
 $stmt->execute();
 $res = $stmt->get_result();
 
-if ($res->num_rows == 0) die('Tidak ada data');
+$nihil = ($res->num_rows == 0);
 
 /* ===============================
    SPREADSHEET
@@ -158,6 +158,15 @@ foreach ($data as $r) {
     $sheet->getRowDimension($row)->setRowHeight(max(54, $lines * 15 + 8, $imageOffset * 0.75 + 4));
     $row++;
     $no++;
+}
+if ($nihil) {
+    $sheet->setCellValue("A$row", 1);
+    $sheet->mergeCells("B$row:K$row");
+    $sheet->setCellValue("B$row", 'NIHIL — Tidak ada usulan');
+    $sheet->getStyle("A$row:K$row")->getFont()->setBold(true);
+    $sheet->getStyle("B$row")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+    $sheet->getRowDimension($row)->setRowHeight(30);
+    $row++;
 }
 
 $sheet->mergeCells("A$row:F$row");

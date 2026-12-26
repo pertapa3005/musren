@@ -26,9 +26,7 @@ $stmt->bind_param('ii', $rw, $rt);
 $stmt->execute();
 $res = $stmt->get_result();
 
-if ($res->num_rows === 0) {
-    die('Tidak ada usulan RT Berkelas untuk RW dan RT ini.');
-}
+$nihil = ($res->num_rows === 0);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -75,7 +73,20 @@ th { background:#e5e7eb; }
 $no = 1;
 $invalid = 0;
 
-while ($r = $res->fetch_assoc()) {
+if ($nihil): ?>
+<tr>
+    <td>1</td>
+    <td>NIHIL</td>
+    <td>Tidak ada usulan</td>
+    <td>-</td>
+    <td>-</td>
+    <td>0</td>
+    <td>-</td>
+    <td><span class="badge badge-opd">Form 1.3</span></td>
+    <td><span class="badge badge-opd">Lengkap (NIHIL)</span></td>
+</tr>
+<?php endif; ?>
+<?php while ($r = $res->fetch_assoc()) {
     $sheet = 'Form 1.3';
     $badgeSheet = 'badge-opd';
 
