@@ -68,6 +68,30 @@ if (!empty($conditions)) {
     $whereClause .= " AND " . implode(" AND ", $conditions);
 }
 
+/* filter untuk data NIHIL */
+$nihilConditions = [];
+$nihilParams     = [];
+$nihilTypes      = '';
+if ($jenis === 'musrenbang') {
+    $nihilConditions[] = "n.jenis_usulan='musrenbang'";
+} elseif ($jenis === 'rt') {
+    $nihilConditions[] = "n.jenis_usulan='rt'";
+}
+if ($filter_rw) {
+    $nihilConditions[] = "n.rw = ?";
+    $nihilParams[]     = $filter_rw;
+    $nihilTypes       .= 'i';
+}
+if ($filter_rt !== null) {
+    $nihilConditions[] = "n.no_rt = ?";
+    $nihilParams[]     = $filter_rt;
+    $nihilTypes       .= 'i';
+}
+if ($filter_opd !== '') {
+    $nihilConditions[] = "1=0";
+}
+$nihilWhere = "WHERE " . (!empty($nihilConditions) ? implode(" AND ", $nihilConditions) : "1=1");
+
 /* ===============================
    HELPER: JALANKAN PREPARED QUERY
 ================================ */
@@ -108,7 +132,13 @@ $result = execQuery(
     "SELECT COUNT(*) total FROM usulan_warga uw $whereClause",
     $paramTypes, $params
 );
-$total_usulan = (int) $result->fetch_assoc()['total'];
+$total_usulan_warga = (int) $result->fetch_assoc()['total'];
+$result = execQuery(
+    $conn,
+    "SELECT COUNT(*) total FROM usulan_nihil n $nihilWhere",
+    $nihilTypes, $nihilParams
+);
+$total_usulan = $total_usulan_warga + (int) $result->fetch_assoc()['total'];
 
 $result = execQuery(
     $conn,
@@ -370,36 +400,45 @@ while ($d = $result->fetch_assoc()) {
 $no = $offset + 1;
 $result = execQuery(
     $conn,
-    "SELECT uw.id, uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
-            COALESCE(um.uraian, '-') AS uraian,
-            uw.permasalahan, uw.perangkat_daerah,
-            uw.volume, uw.subtotal, uw.created_at
-     FROM usulan_warga uw
-     LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
-     $whereClause
-     ORDER BY uw.rw, uw.no_rt, uw.created_at DESC
+    "SELECT * FROM (
+        SELECT uw.id AS source_id, 0 AS is_nihil, uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
+               COALESCE(um.uraian, '-') AS uraian,
+               uw.permasalahan, uw.perangkat_daerah,
+               uw.volume, uw.subtotal, uw.created_at
+        FROM usulan_warga uw
+        LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
+        $whereClause
+        UNION ALL
+        SELECT n.id AS source_id, 1 AS is_nihil, n.jenis_usulan, n.rw, n.no_rt, 0 AS usulan_id,
+               '-' AS uraian, 'Tidak ada usulan / NIHIL' AS permasalahan, '-' AS perangkat_daerah,
+               0 AS volume, 0 AS subtotal, n.created_at
+        FROM usulan_nihil n
+        $nihilWhere
+     ) x
+     ORDER BY rw, no_rt, created_at DESC
      LIMIT $per_page OFFSET $offset",
-    $paramTypes, $params
+    $paramTypes . $nihilTypes, array_merge($params, $nihilParams)
 );
 while ($d = $result->fetch_assoc()):
+    $isNihil = ((int) $d['is_nihil'] === 1);
 ?>
-<tr id="row-<?= $d['id'] ?>">
+<tr id="row-<?= $isNihil ? 'n-' . $d['source_id'] : $d['source_id'] ?>">
     <td><?= $no++ ?></td>
-    <td><?= strtoupper($d['jenis_usulan']) ?></td>
+    <td><?= strtoupper($d['jenis_usulan']) ?><?= $isNihil ? ' (NIHIL)' : '' ?></td>
     <td><?= $d['rw'] ?></td>
     <td><?= $d['no_rt'] ?></td>
-    <td><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small></td>
+    <td><?php if ($isNihil): ?>-<?php else: ?><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small><?php endif; ?></td>
     <td><?= htmlspecialchars($d['permasalahan']) ?></td>
-    <td><?= htmlspecialchars($d['perangkat_daerah']) ?></td>
-    <td><?= $d['volume'] ?></td>
+    <td><?= $isNihil ? '-' : htmlspecialchars($d['perangkat_daerah']) ?></td>
+    <td><?= $isNihil ? '-' : $d['volume'] ?></td>
     <td>Rp <?= number_format($d['subtotal'],0,',','.') ?></td>
     <td><?= date('d-m-Y H:i', strtotime($d['created_at'])) ?></td>
     <td class="text-center">
-        <?php if ($isAdmin): ?>
-        <button class="btn btn-warning btn-sm" onclick="openModal('edit', <?= $d['id'] ?>)" title="Edit">
+        <?php if ($isAdmin && !$isNihil): ?>
+        <button class="btn btn-warning btn-sm" onclick="openModal('edit', <?= $d['source_id'] ?>)" title="Edit">
             ✏️
         </button>
-        <button class="btn btn-danger btn-sm" onclick="hapus(<?= $d['id'] ?>, '<?= htmlspecialchars(addslashes($d['permasalahan'])) ?>')" title="Hapus">
+        <button class="btn btn-danger btn-sm" onclick="hapus(<?= $d['source_id'] ?>, '<?= htmlspecialchars(addslashes($d['permasalahan'])) ?>')" title="Hapus">
             🗑️
         </button>
         <?php endif; ?>

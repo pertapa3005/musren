@@ -36,6 +36,21 @@ if ($filter_rt !== null) {
 
 $whereClause = "WHERE " . implode(" AND ", $conditions);
 
+$nihilConditions = ["n.rw=?"];
+$nihilParams     = [$rw];
+$nihilTypes      = 'i';
+if ($jenis === 'musrenbang') {
+    $nihilConditions[] = "n.jenis_usulan='musrenbang'";
+} elseif ($jenis === 'rt') {
+    $nihilConditions[] = "n.jenis_usulan='rt'";
+}
+if ($filter_rt !== null) {
+    $nihilConditions[] = "n.no_rt=?";
+    $nihilParams[]     = $filter_rt;
+    $nihilTypes       .= 'i';
+}
+$nihilWhere = "WHERE " . implode(" AND ", $nihilConditions);
+
 function execQuery($conn, $sql, $paramTypes, $params) {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
@@ -56,8 +71,8 @@ function execQuery($conn, $sql, $paramTypes, $params) {
 $all_rt = [];
 $res = execQuery(
     $conn,
-    "SELECT DISTINCT no_rt FROM usulan_warga WHERE is_deleted=0 AND rw=? ORDER BY no_rt",
-    'i', [$rw]
+    "SELECT no_rt FROM (SELECT no_rt FROM usulan_warga WHERE is_deleted=0 AND rw=? UNION SELECT no_rt FROM usulan_nihil WHERE rw=?) t ORDER BY no_rt",
+    'ii', [$rw, $rw]
 );
 while ($d = $res->fetch_assoc()) {
     $all_rt[] = (int) $d['no_rt'];
@@ -66,9 +81,13 @@ while ($d = $res->fetch_assoc()) {
 /* =========================
    DATA SUMMARY
 ========================= */
-$total_usulan = (int) execQuery(
+$total_usulan_warga = (int) execQuery(
     $conn, "SELECT COUNT(*) total FROM usulan_warga uw $whereClause", $paramTypes, $params
 )->fetch_assoc()['total'];
+$total_nihil = (int) execQuery(
+    $conn, "SELECT COUNT(*) total FROM usulan_nihil n $nihilWhere", $nihilTypes, $nihilParams
+)->fetch_assoc()['total'];
+$total_usulan = $total_usulan_warga + $total_nihil;
 
 $total_anggaran = (int) execQuery(
     $conn, "SELECT COALESCE(SUM(uw.subtotal),0) total FROM usulan_warga uw $whereClause", $paramTypes, $params
@@ -263,28 +282,37 @@ $pageUrl = function ($p) use ($queryBase) {
 $no = $offset + 1;
 $r = execQuery(
     $conn,
-    "SELECT uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
-            COALESCE(um.uraian, '-') AS uraian,
-            uw.permasalahan, uw.perangkat_daerah,
-            uw.volume, uw.subtotal, uw.created_at
-     FROM usulan_warga uw
-     LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
-     $whereClause
-     ORDER BY uw.rw, uw.no_rt, uw.created_at DESC
+    "SELECT * FROM (
+        SELECT uw.id AS source_id, 0 AS is_nihil, uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
+               COALESCE(um.uraian, '-') AS uraian,
+               uw.permasalahan, uw.perangkat_daerah,
+               uw.volume, uw.subtotal, uw.created_at
+        FROM usulan_warga uw
+        LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
+        $whereClause
+        UNION ALL
+        SELECT n.id AS source_id, 1 AS is_nihil, n.jenis_usulan, n.rw, n.no_rt, 0 AS usulan_id,
+               '-' AS uraian, 'Tidak ada usulan / NIHIL' AS permasalahan, '-' AS perangkat_daerah,
+               0 AS volume, 0 AS subtotal, n.created_at
+        FROM usulan_nihil n
+        $nihilWhere
+     ) x
+     ORDER BY rw, no_rt, created_at DESC
      LIMIT $per_page OFFSET $offset",
-    $paramTypes, $params
+    $paramTypes . $nihilTypes, array_merge($params, $nihilParams)
 );
 while ($d = $r->fetch_assoc()):
+    $isNihil = ((int) $d['is_nihil'] === 1);
 ?>
 <tr>
     <td><?= $no++ ?></td>
-    <td><?= strtoupper($d['jenis_usulan']) ?></td>
+    <td><?= strtoupper($d['jenis_usulan']) ?><?= $isNihil ? ' (NIHIL)' : '' ?></td>
     <td><?= $d['rw'] ?></td>
     <td><?= $d['no_rt'] ?></td>
-    <td><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small></td>
+    <td><?php if ($isNihil): ?>-<?php else: ?><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small><?php endif; ?></td>
     <td><?= htmlspecialchars($d['permasalahan']) ?></td>
-    <td><?= htmlspecialchars($d['perangkat_daerah'] ?? '', ENT_QUOTES, 'UTF-8') ?></td>
-    <td><?= $d['volume'] ?></td>
+    <td><?= $isNihil ? '-' : htmlspecialchars($d['perangkat_daerah'] ?? '', ENT_QUOTES, 'UTF-8') ?></td>
+    <td><?= $isNihil ? '-' : $d['volume'] ?></td>
     <td>Rp <?= number_format($d['subtotal'],0,',','.') ?></td>
     <td><?= date('d-m-Y H:i', strtotime($d['created_at'])) ?></td>
 </tr>
