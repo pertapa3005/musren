@@ -91,6 +91,7 @@ function buildForm23Sheet($sheet, array $data, bool $nihil, int $rw, string $jen
         $uraian = trim((string) $r['uraian']);
         if ($isRtb) {
             $uraian = '#RTB_' . preg_replace('/^#RTB_/i', '', $uraian);
+            $problem .= '(RT ' . sprintf('%02d', (int) $r['no_rt']) . ')';
         }
 
         $sheet->setCellValue("A$row", $no);
