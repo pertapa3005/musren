@@ -1080,6 +1080,13 @@ input[list]::-webkit-calendar-picker-indicator {
 
         formNihil.style.display = (isRT || isMusrenbang) ? '' : 'none';
         nihil.checked = false;
+        if (formRT.parentNode) {
+            if (isRT) {
+                formRT.parentNode.insertBefore(formNihil, formRT.nextSibling);
+            } else {
+                formRT.parentNode.insertBefore(formNihil, formRT);
+            }
+        }
         applyNihil();
 
         perangkat.disabled = true;
