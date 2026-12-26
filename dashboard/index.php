@@ -10,76 +10,107 @@ if (($_SESSION['login'] ?? false) !== true || ($_SESSION['role'] ?? '') !== 'rw'
 $rw = (int) $_SESSION['rw'];
 
 /* =========================
+   FILTER
+========================= */
+$jenis     = $_GET['jenis'] ?? 'all'; // all | musrenbang | rt
+$filter_rt = (isset($_GET['rt']) && $_GET['rt'] !== '') ? (int) $_GET['rt'] : null;
+if (!in_array($jenis, ['all', 'musrenbang', 'rt'], true)) {
+    $jenis = 'all';
+}
+
+$conditions = ["uw.is_deleted=0", "uw.rw=?"];
+$params     = [$rw];
+$paramTypes = 'i';
+
+if ($jenis === 'musrenbang') {
+    $conditions[] = "uw.jenis_usulan='musrenbang'";
+} elseif ($jenis === 'rt') {
+    $conditions[] = "uw.jenis_usulan='rt'";
+}
+
+if ($filter_rt !== null) {
+    $conditions[] = "uw.no_rt=?";
+    $params[]     = $filter_rt;
+    $paramTypes  .= 'i';
+}
+
+$whereClause = "WHERE " . implode(" AND ", $conditions);
+
+function execQuery($conn, $sql, $paramTypes, $params) {
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) {
+        die("Query error: " . $conn->error);
+    }
+    if (!empty($params)) {
+        $stmt->bind_param($paramTypes, ...$params);
+    }
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $stmt->close();
+    return $result;
+}
+
+/* =========================
+   DATA DUKUNG FILTER RT
+========================= */
+$all_rt = [];
+$res = execQuery(
+    $conn,
+    "SELECT DISTINCT no_rt FROM usulan_warga WHERE is_deleted=0 AND rw=? ORDER BY no_rt",
+    'i', [$rw]
+);
+while ($d = $res->fetch_assoc()) {
+    $all_rt[] = (int) $d['no_rt'];
+}
+
+/* =========================
    DATA SUMMARY
 ========================= */
-$q1 = $conn->prepare("SELECT COUNT(*) FROM usulan_warga WHERE is_deleted=0 AND rw=?");
-$q1->bind_param("i", $rw);
-$q1->execute();
-$q1->bind_result($total_usulan);
-$q1->fetch();
-$q1->close();
+$total_usulan = (int) execQuery(
+    $conn, "SELECT COUNT(*) total FROM usulan_warga uw $whereClause", $paramTypes, $params
+)->fetch_assoc()['total'];
 
-$q2 = $conn->prepare("SELECT COALESCE(SUM(subtotal),0) FROM usulan_warga WHERE is_deleted=0 AND rw=?");
-$q2->bind_param("i", $rw);
-$q2->execute();
-$q2->bind_result($total_anggaran);
-$q2->fetch();
-$q2->close();
+$total_anggaran = (int) execQuery(
+    $conn, "SELECT COALESCE(SUM(uw.subtotal),0) total FROM usulan_warga uw $whereClause", $paramTypes, $params
+)->fetch_assoc()['total'];
 
-$q3 = $conn->prepare("SELECT COUNT(DISTINCT no_rt) FROM usulan_warga WHERE is_deleted=0 AND rw=?");
-$q3->bind_param("i", $rw);
-$q3->execute();
-$q3->bind_result($rt_aktif);
-$q3->fetch();
-$q3->close();
+$rt_aktif = (int) execQuery(
+    $conn, "SELECT COUNT(DISTINCT uw.no_rt) total FROM usulan_warga uw $whereClause", $paramTypes, $params
+)->fetch_assoc()['total'];
 
-$q4 = $conn->prepare("SELECT COUNT(DISTINCT perangkat_daerah) FROM usulan_warga WHERE is_deleted=0 AND rw=?");
-$q4->bind_param("i", $rw);
-$q4->execute();
-$q4->bind_result($opd);
-$q4->fetch();
-$q4->close();
+$opd = (int) execQuery(
+    $conn, "SELECT COUNT(DISTINCT uw.perangkat_daerah) total FROM usulan_warga uw $whereClause", $paramTypes, $params
+)->fetch_assoc()['total'];
 
 /* =========================
    GRAFIK RT
 ========================= */
 $rt = [];
 $rt_jumlah = [];
-$res = $conn->prepare("
-    SELECT no_rt, COUNT(*) jumlah
-    FROM usulan_warga
-    WHERE is_deleted=0 AND rw=?
-    GROUP BY no_rt
-    ORDER BY no_rt
-");
-$res->bind_param("i", $rw);
-$res->execute();
-$r = $res->get_result();
-while ($d = $r->fetch_assoc()) {
+$res = execQuery(
+    $conn,
+    "SELECT uw.no_rt, COUNT(*) jumlah FROM usulan_warga uw $whereClause GROUP BY uw.no_rt ORDER BY uw.no_rt",
+    $paramTypes, $params
+);
+while ($d = $res->fetch_assoc()) {
     $rt[] = 'RT '.$d['no_rt'];
-    $rt_jumlah[] = $d['jumlah'];
+    $rt_jumlah[] = (int) $d['jumlah'];
 }
-$res->close();
 
 /* =========================
    GRAFIK OPD
 ========================= */
 $opd_nama = [];
 $opd_jumlah = [];
-$res = $conn->prepare("
-    SELECT perangkat_daerah, COUNT(*) jumlah
-    FROM usulan_warga
-    WHERE is_deleted=0 AND rw=?
-    GROUP BY perangkat_daerah
-");
-$res->bind_param("i", $rw);
-$res->execute();
-$r = $res->get_result();
-while ($d = $r->fetch_assoc()) {
+$res = execQuery(
+    $conn,
+    "SELECT uw.perangkat_daerah, COUNT(*) jumlah FROM usulan_warga uw $whereClause GROUP BY uw.perangkat_daerah",
+    $paramTypes, $params
+);
+while ($d = $res->fetch_assoc()) {
     $opd_nama[] = $d['perangkat_daerah'];
-    $opd_jumlah[] = $d['jumlah'];
+    $opd_jumlah[] = (int) $d['jumlah'];
 }
-$res->close();
 ?>
 
 <!DOCTYPE html>
@@ -106,6 +137,37 @@ $res->close();
 <p class="text-secondary">Usulan Musrenbang dan RT Berkelas untuk RW <?= $rw ?>.</p>
 <a href="../index.php" class="btn btn-success mb-4">Buat Usulan</a>
 <a href="../preview_cetak.php" class="btn btn-primary mb-4">Preview Cetak</a>
+
+<!-- FILTER -->
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <label class="form-label">Jenis Usulan</label>
+        <select name="jenis" class="form-select" onchange="this.form.submit()">
+            <option value="all" <?= $jenis === 'all' ? 'selected' : '' ?>>Semua</option>
+            <option value="musrenbang" <?= $jenis === 'musrenbang' ? 'selected' : '' ?>>Musrenbang</option>
+            <option value="rt" <?= $jenis === 'rt' ? 'selected' : '' ?>>RT Berkelas</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">No RT</label>
+        <select name="rt" class="form-select" onchange="this.form.submit()">
+            <option value="">Semua RT</option>
+            <?php foreach ($all_rt as $rtv): ?>
+            <option value="<?= $rtv ?>" <?= $filter_rt === $rtv ? 'selected' : '' ?>>
+                <?= $rtv === 0 ? 'RT 00 (Lingkup RW)' : 'RT ' . $rtv ?>
+            </option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+</form>
+
+<p class="text-muted mb-3">
+    Filter Aktif:
+    <strong>
+        <?= $jenis === 'all' ? 'SEMUA' : ($jenis === 'rt' ? 'RT BERKELAS' : 'MUSRENBANG') ?>
+        <?= $filter_rt !== null ? ' | ' . ($filter_rt === 0 ? 'RT 00 (Lingkup RW)' : 'RT ' . $filter_rt) : '' ?>
+    </strong>
+</p>
 
 <!-- SUMMARY -->
 <div class="row mb-4">
@@ -192,22 +254,26 @@ $total_halaman = max(1, (int) ceil($total_usulan / $per_page));
 $hal = isset($_GET['hal']) ? (int) $_GET['hal'] : 1;
 $hal = max(1, min($hal, $total_halaman));
 $offset = ($hal - 1) * $per_page;
-$pageUrl = function ($p) { return '?hal=' . $p; };
+$queryParams = $_GET;
+unset($queryParams['hal']);
+$queryBase = http_build_query($queryParams);
+$pageUrl = function ($p) use ($queryBase) {
+    return '?' . ($queryBase !== '' ? $queryBase . '&' : '') . 'hal=' . $p;
+};
 $no = $offset + 1;
-$q = $conn->prepare("
-    SELECT uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
-           COALESCE(um.uraian, '-') AS uraian,
-           uw.permasalahan, uw.perangkat_daerah,
-           uw.volume, uw.subtotal, uw.created_at
-    FROM usulan_warga uw
-    LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
-    WHERE uw.is_deleted=0 AND uw.rw=?
-    ORDER BY uw.rw, uw.no_rt, uw.created_at DESC
-    LIMIT $per_page OFFSET $offset
-");
-$q->bind_param("i", $rw);
-$q->execute();
-$r = $q->get_result();
+$r = execQuery(
+    $conn,
+    "SELECT uw.jenis_usulan, uw.rw, uw.no_rt, uw.usulan_id,
+            COALESCE(um.uraian, '-') AS uraian,
+            uw.permasalahan, uw.perangkat_daerah,
+            uw.volume, uw.subtotal, uw.created_at
+     FROM usulan_warga uw
+     LEFT JOIN usulan_musrenbang um ON um.id = uw.usulan_id
+     $whereClause
+     ORDER BY uw.rw, uw.no_rt, uw.created_at DESC
+     LIMIT $per_page OFFSET $offset",
+    $paramTypes, $params
+);
 while ($d = $r->fetch_assoc()):
 ?>
 <tr>
@@ -224,7 +290,7 @@ while ($d = $r->fetch_assoc()):
 </tr>
 <?php endwhile; ?>
 <?php if ($no === 1): ?>
-<tr><td colspan="10" class="text-center text-secondary py-4">Belum ada usulan untuk RW ini.</td></tr>
+<tr><td colspan="10" class="text-center text-secondary py-4">Belum ada usulan untuk filter ini.</td></tr>
 <?php endif; ?>
 </tbody>
 </table>
