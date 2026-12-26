@@ -725,6 +725,20 @@ input[list]::-webkit-calendar-picker-indicator {
                     </select>
                 </div>
 
+                <!-- NIHIL -->
+                <div id="form_nihil" style="display:none;margin-top:16px">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="nihil" name="nihil" value="1">
+                        <label class="form-check-label" for="nihil">
+                            Tidak ada usulan / NIHIL
+                        </label>
+                    </div>
+                    <div class="form-hint">
+                        <i class="fas fa-info-circle"></i>
+                        Centang jika tidak ada usulan. Form 1.3 dan 2.3 tetap bisa dibuat dengan keterangan NIHIL.
+                    </div>
+                </div>
+
                 <!-- NO RT -->
                 <div id="form_rt">
                     <label class="form-label" for="no_rt">
@@ -738,20 +752,6 @@ input[list]::-webkit-calendar-picker-indicator {
                             <option value="<?= $i ?>">RT <?= sprintf("%02d", $i) ?></option>
                         <?php endfor; ?>
                     </select>
-                </div>
-
-                <!-- NIHIL -->
-                <div id="form_nihil" style="display:none;margin-top:16px">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="nihil" name="nihil" value="1">
-                        <label class="form-check-label" for="nihil">
-                            Tidak ada usulan / NIHIL untuk RT/RW ini
-                        </label>
-                    </div>
-                    <div class="form-hint">
-                        <i class="fas fa-info-circle"></i>
-                        Centang jika tidak ada usulan. Form 1.3 dan 2.3 tetap bisa dibuat dengan keterangan NIHIL.
-                    </div>
                 </div>
             </div>
 
