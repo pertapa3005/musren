@@ -292,7 +292,7 @@ $r = execQuery(
         $whereClause
         UNION ALL
         SELECT n.id AS source_id, 1 AS is_nihil, n.jenis_usulan, n.rw, n.no_rt, 0 AS usulan_id,
-               '-' AS uraian, 'Tidak ada usulan / NIHIL' AS permasalahan, '-' AS perangkat_daerah,
+               '-' AS uraian, 'NIHIL' AS permasalahan, '-' AS perangkat_daerah,
                0 AS volume, 0 AS subtotal, n.created_at
         FROM usulan_nihil n
         $nihilWhere
@@ -306,7 +306,7 @@ while ($d = $r->fetch_assoc()):
 ?>
 <tr>
     <td><?= $no++ ?></td>
-    <td><?= strtoupper($d['jenis_usulan']) ?><?= $isNihil ? ' (NIHIL)' : '' ?></td>
+    <td><?= $isNihil ? 'NIHIL' : strtoupper($d['jenis_usulan']) ?></td>
     <td><?= $d['rw'] ?></td>
     <td><?= $d['no_rt'] ?></td>
     <td><?php if ($isNihil): ?>-<?php else: ?><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small><?php endif; ?></td>
