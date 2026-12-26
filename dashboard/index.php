@@ -130,6 +130,13 @@ while ($d = $res->fetch_assoc()) {
     $opd_nama[] = $d['perangkat_daerah'];
     $opd_jumlah[] = (int) $d['jumlah'];
 }
+
+/* =========================
+   DATA DUKUNG FORM EDIT
+========================= */
+$all_usulan = [];
+$q = $conn->query("SELECT id, uraian, perangkat_daerah, harga, tipe FROM usulan_musrenbang ORDER BY id ASC");
+while ($r = $q->fetch_assoc()) $all_usulan[] = $r;
 ?>
 
 <!DOCTYPE html>
@@ -264,6 +271,7 @@ while ($d = $res->fetch_assoc()) {
     <th>Volume</th>
     <th>Subtotal</th>
     <th>Tanggal</th>
+    <th class="text-center" style="width:80px">Aksi</th>
 </tr>
 </thead>
 <tbody>
@@ -315,10 +323,16 @@ while ($d = $r->fetch_assoc()):
     <td><?= $isNihil ? '-' : $d['volume'] ?></td>
     <td>Rp <?= number_format($d['subtotal'],0,',','.') ?></td>
     <td><?= date('d-m-Y H:i', strtotime($d['created_at'])) ?></td>
+    <td class="text-center">
+        <?php if (!$isNihil): ?>
+        <button class="btn btn-warning btn-sm" onclick="openModal('edit', <?= $d['source_id'] ?>)" title="Edit">✏️</button>
+        <?php else: ?>-
+        <?php endif; ?>
+    </td>
 </tr>
 <?php endwhile; ?>
 <?php if ($no === 1): ?>
-<tr><td colspan="10" class="text-center text-secondary py-4">Belum ada usulan untuk filter ini.</td></tr>
+<tr><td colspan="11" class="text-center text-secondary py-4">Belum ada usulan untuk filter ini.</td></tr>
 <?php endif; ?>
 </tbody>
 </table>
@@ -346,6 +360,225 @@ while ($d = $r->fetch_assoc()):
 </div>
 
 </div>
+
+<!-- MODAL EDIT USULAN -->
+<div class="modal fade" id="crudModal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-lg">
+<div class="modal-content">
+    <div class="modal-header">
+        <h5 class="modal-title">Edit Usulan</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <form id="crudForm" onsubmit="return submitForm(event)">
+    <input type="hidden" name="action" value="update">
+    <input type="hidden" name="id" id="formId">
+    <div class="modal-body">
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <label class="form-label">Jenis Usulan <span class="text-danger">*</span></label>
+                <select name="jenis_usulan" id="f_jenis" class="form-select" required onchange="toggleRtField()">
+                    <option value="">-- Pilih --</option>
+                    <option value="rt">RT Berkelas</option>
+                    <option value="musrenbang">Musrenbang</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">RW</label>
+                <input type="text" class="form-control" value="RW <?= $rw ?>" readonly>
+            </div>
+            <div class="col-md-4" id="div_rt">
+                <label class="form-label">No RT <span class="text-danger">*</span></label>
+                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" max="21" value="0">
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-md-6">
+                <label class="form-label">Perangkat Daerah <span class="text-danger">*</span></label>
+                <select name="perangkat_daerah" id="f_perangkat" class="form-select" required onchange="loadUraian()">
+                    <option value="">-- Pilih --</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Uraian / Usulan <span class="text-danger">*</span></label>
+                <select name="usulan_id" id="f_usulan_id" class="form-select" required onchange="fillHarga()">
+                    <option value="">-- Pilih Perangkat Dahulu --</option>
+                </select>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <label class="form-label">Volume <span class="text-danger">*</span></label>
+                <input type="number" name="volume" id="f_volume" class="form-control" min="1" required oninput="hitungSubtotal()">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Harga Satuan</label>
+                <input type="text" id="f_harga_display" class="form-control" readonly placeholder="—">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Subtotal</label>
+                <input type="text" id="f_subtotal_display" class="form-control" readonly placeholder="Rp 0">
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Permasalahan <span class="text-danger">*</span></label>
+            <textarea name="permasalahan" id="f_permasalahan" class="form-control" rows="3" required></textarea>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Kelompok Sasaran</label>
+            <textarea name="kelompok_sasaran" id="f_kelompok" class="form-control" rows="2"></textarea>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Alamat Lokasi</label>
+            <textarea name="alamat" id="f_alamat" class="form-control" rows="2"></textarea>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-primary" id="btnSubmit">💾 Update</button>
+    </div>
+    </form>
+</div>
+</div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="position-fixed top-0 end-0 p-3" style="z-index:9999;display:none">
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <span id="toastText"></span>
+        <button type="button" class="btn-close" onclick="document.getElementById('toast').style.display='none'"></button>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const allUraian = <?= json_encode($all_usulan) ?>;
+let crudModal;
+
+document.addEventListener('DOMContentLoaded', function() {
+    crudModal = new bootstrap.Modal(document.getElementById('crudModal'));
+});
+
+function showToast(msg, isError) {
+    const el = document.getElementById('toast');
+    const box = el.querySelector('.alert');
+    box.className = 'alert alert-' + (isError ? 'danger' : 'success') + ' alert-dismissible fade show';
+    document.getElementById('toastText').textContent = msg;
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 4000);
+}
+
+function toggleRtField() {
+    const jenis = document.getElementById('f_jenis').value;
+    const noRt = document.getElementById('f_no_rt');
+    noRt.min = (jenis === 'rt') ? '1' : '0';
+    if (jenis === 'rt' && noRt.value === '0') noRt.value = '1';
+    if (jenis === 'musrenbang' && noRt.value === '') noRt.value = '0';
+    const tipe = jenis === 'rt' ? 'RTB' : 'Musrenbang';
+    const perangkat = document.getElementById('f_perangkat');
+    perangkat.innerHTML = '<option value="">-- Pilih --</option>';
+    const opds = [...new Set(allUraian.filter(u => u.tipe === tipe).map(u => u.perangkat_daerah))];
+    opds.filter(Boolean).sort().forEach(opd => {
+        const option = document.createElement('option');
+        option.value = opd;
+        option.textContent = opd;
+        perangkat.appendChild(option);
+    });
+    loadUraian();
+}
+
+function loadUraian() {
+    const perangkat = document.getElementById('f_perangkat').value;
+    const sel = document.getElementById('f_usulan_id');
+    const tipe = document.getElementById('f_jenis').value === 'rt' ? 'RTB' : 'Musrenbang';
+    const filtered = allUraian.filter(u => u.perangkat_daerah === perangkat && u.tipe === tipe);
+    sel.innerHTML = '<option value="">-- Pilih Uraian --</option>';
+    filtered.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = u.uraian;
+        opt.dataset.harga = u.harga;
+        sel.appendChild(opt);
+    });
+    document.getElementById('f_harga_display').value = '';
+    document.getElementById('f_subtotal_display').value = '';
+}
+
+function fillHarga() {
+    const sel = document.getElementById('f_usulan_id');
+    const opt = sel.options[sel.selectedIndex];
+    const harga = opt.dataset.harga || 0;
+    document.getElementById('f_harga_display').value = harga ? 'Rp ' + Number(harga).toLocaleString('id-ID') : '—';
+    hitungSubtotal();
+}
+
+function hitungSubtotal() {
+    const sel = document.getElementById('f_usulan_id');
+    const opt = sel.options[sel.selectedIndex];
+    const harga = parseInt(opt.dataset.harga) || 0;
+    const vol = parseInt(document.getElementById('f_volume').value) || 0;
+    const sub = harga * vol;
+    document.getElementById('f_subtotal_display').value = sub ? 'Rp ' + sub.toLocaleString('id-ID') : 'Rp 0';
+}
+
+function openModal(mode, id) {
+    document.getElementById('crudForm').reset();
+    document.getElementById('formId').value = '';
+    document.getElementById('f_harga_display').value = '';
+    document.getElementById('f_subtotal_display').value = '';
+    if (mode === 'edit' && id) {
+        fetch('crud.php?action=get&id=' + id)
+            .then(r => r.json())
+            .then(j => {
+                if (!j.ok) { showToast(j.msg, true); return; }
+                const d = j.data;
+                document.getElementById('formId').value = d.id;
+                document.getElementById('f_jenis').value = d.jenis_usulan;
+                toggleRtField();
+                document.getElementById('f_no_rt').value = d.no_rt;
+                document.getElementById('f_perangkat').value = d.perangkat_daerah;
+                loadUraian();
+                setTimeout(() => {
+                    document.getElementById('f_usulan_id').value = d.usulan_id;
+                    fillHarga();
+                }, 50);
+                document.getElementById('f_volume').value = d.volume;
+                document.getElementById('f_permasalahan').value = d.permasalahan;
+                document.getElementById('f_kelompok').value = d.kelompok_sasaran || '';
+                document.getElementById('f_alamat').value = d.alamat || '';
+                hitungSubtotal();
+            });
+    }
+    crudModal.show();
+}
+
+function submitForm(e) {
+    e.preventDefault();
+    const form = document.getElementById('crudForm');
+    const fd = new FormData(form);
+    const btn = document.getElementById('btnSubmit');
+    btn.disabled = true;
+    btn.textContent = '⏳ Menyimpan...';
+    fetch('crud.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(j => {
+            btn.disabled = false;
+            btn.textContent = '💾 Update';
+            if (j.ok) {
+                showToast(j.msg, false);
+                crudModal.hide();
+                setTimeout(() => location.reload(), 800);
+            } else {
+                showToast(j.msg, true);
+            }
+        })
+        .catch(() => {
+            btn.disabled = false;
+            btn.textContent = '💾 Update';
+            showToast('Terjadi kesalahan jaringan', true);
+        });
+    return false;
+}
+</script>
 
 <script>
 new Chart(document.getElementById('chartRT'), {
