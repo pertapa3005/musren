@@ -72,8 +72,8 @@ const form    = document.getElementById('formCetak');
 jenis.addEventListener('change', () => {
     if (jenis.value === 'rt') {
         formRT.style.display = 'block';
-        form.action = 'export_excel.php';
-        form.target = '_blank'; // langsung download
+        form.action = 'preview_rt.php';
+        form.target = '_self'; // ke halaman preview
     } else if (jenis.value === 'musrenbang') {
         formRT.style.display = 'none';
         form.action = 'preview_musrenbang.php';
