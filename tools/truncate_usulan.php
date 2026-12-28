@@ -1,7 +1,7 @@
 <?php
 /**
  * Reset tahunan: backup xlsx, hapus file xlsx dan gambar upload, lalu kosongkan
- * tabel usulan_warga dan usulan_warga_gambar.
+ * tabel usulan_warga, usulan_warga_gambar, dan usulan_nihil.
  * Dijalankan oleh cron /etc/cron.d/simpan-truncate-usulan (2 Januari 00:00).
  */
 $configPath = '/etc/simpan/database.php';
@@ -51,7 +51,8 @@ foreach (glob(__DIR__ . '/../uploads/*') ?: [] as $file) {
 // 3. Kosongkan tabel
 $conn->query('SET FOREIGN_KEY_CHECKS = 0');
 $ok = $conn->query('TRUNCATE TABLE usulan_warga_gambar')
-    && $conn->query('TRUNCATE TABLE usulan_warga');
+    && $conn->query('TRUNCATE TABLE usulan_warga')
+    && $conn->query('TRUNCATE TABLE usulan_nihil');
 $conn->query('SET FOREIGN_KEY_CHECKS = 1');
 
 if (!$ok) {
@@ -59,4 +60,4 @@ if (!$ok) {
     exit(1);
 }
 
-echo date('c') . " Selesai: backup $backedUp xlsx, hapus $deletedXlsx xlsx, hapus $deletedImages gambar, tabel usulan_warga dan usulan_warga_gambar dikosongkan." . PHP_EOL;
+echo date('c') . " Selesai: backup $backedUp xlsx, hapus $deletedXlsx xlsx, hapus $deletedImages gambar, tabel usulan_warga, usulan_warga_gambar, dan usulan_nihil dikosongkan." . PHP_EOL;
