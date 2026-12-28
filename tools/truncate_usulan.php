@@ -2,7 +2,7 @@
 /**
  * Reset tahunan: backup xlsx, hapus file xlsx dan gambar upload, lalu kosongkan
  * tabel usulan_warga, usulan_warga_gambar, dan usulan_nihil.
- * Dijalankan oleh cron /etc/cron.d/simpan-truncate-usulan (2 Januari 00:00).
+ * Dijalankan oleh cron /etc/cron.d/simpan-truncate-usulan (1 Januari 23:59).
  */
 $configPath = '/etc/simpan/database.php';
 $dbConfig = is_readable($configPath) ? require $configPath : [];
