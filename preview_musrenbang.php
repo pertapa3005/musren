@@ -138,7 +138,6 @@ Silakan perbaiki sebelum export.
 <?php endif; ?>
 
 <br>
-<a href="preview_cetak.php" class="btn btn-back">← Kembali</a>
 <a href="index.php" class="btn btn-back">🏠 Beranda</a>
 </div>
 </body>
