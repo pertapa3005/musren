@@ -1,5 +1,6 @@
 <?php
 session_start();
+ob_start();
 
 require __DIR__ . '/vendor/autoload.php';
 
@@ -327,12 +328,25 @@ buildForm13Sheet($sheetM, $dataM, $nihilM, $rt, $rw, 'musrenbang');
 $spreadsheet->setActiveSheetIndex(0);
 
 /* ======================================================
-   SIMPAN FILE
+   SIMPAN FILE DAN KIRIM LANGSUNG KE BROWSER
 ====================================================== */
-$filename = "RT_Berkelas_RW{$rw}_RT{$rt}.xlsx";
-$writer = new Xlsx($spreadsheet);
-$writer->save($filename);
-
 $conn->close();
+if (ob_get_length()) ob_end_clean();
 
-echo "<h3>Export Berhasil</h3><a href='$filename'>⬇ Download Excel</a>";
+$filename = 'RT_Berkelas_RW' . $rw . '_RT' . $rt . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.xlsx';
+$dir = '/home/pertapa/simpan/';
+$writer = new Xlsx($spreadsheet);
+
+header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+header("Content-Disposition: attachment; filename=\"$filename\"");
+header('Cache-Control: max-age=0');
+
+if (is_dir($dir) && is_writable($dir)) {
+    $path = $dir . $filename;
+    $writer->save($path);
+    chmod($path, 0640);
+    header('Content-Length: ' . filesize($path));
+    readfile($path);
+} else {
+    $writer->save('php://output');
+}
