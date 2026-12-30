@@ -1092,6 +1092,7 @@ input[list]::-webkit-calendar-picker-indicator {
             }
         }
         applyNihil();
+        updateNihilVisibility();
 
         perangkat.disabled = true;
         perangkat.value = '';
@@ -1139,10 +1140,37 @@ input[list]::-webkit-calendar-picker-indicator {
     }
 
     noRT.addEventListener('change', updateSisaAnggaran);
+    noRT.addEventListener('change', updateNihilVisibility);
 
     /* ================================================
        NIHIL
     ================================================ */
+    function updateNihilVisibility() {
+        if (!formNihil) return;
+        var selectedJenis = jenis.value;
+        var selectedRT = noRT.value;
+        if (selectedJenis !== 'rt' && selectedJenis !== 'musrenbang') {
+            formNihil.style.display = 'none';
+            return;
+        }
+        if (selectedRT === '' || typeof fetch !== 'function') return;
+        fetch('cek_usulan.php?jenis_usulan=' + encodeURIComponent(selectedJenis)
+            + '&no_rt=' + encodeURIComponent(selectedRT)
+            + '&rw=' + encodeURIComponent(rwLogin))
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (jenis.value !== selectedJenis || noRT.value !== selectedRT) return;
+                if (d && d.has_usulan) {
+                    formNihil.style.display = 'none';
+                    nihil.checked = false;
+                    applyNihil();
+                } else {
+                    formNihil.style.display = '';
+                }
+            })
+            .catch(function() {});
+    }
+
     function applyNihil() {
         var on = nihil.checked;
         sectionDetail.style.display = on ? 'none' : '';

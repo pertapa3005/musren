@@ -62,6 +62,20 @@ if ($is_nihil) {
        SIMPAN NIHIL
     ====================== */
     $no_rt = (int) $no_rt;
+    if ($jenis === 'rt') {
+        $stmt = $conn->prepare("SELECT 1 FROM usulan_warga WHERE jenis_usulan = 'rt' AND rw = ? AND no_rt = ? AND is_deleted = 0 LIMIT 1");
+        $stmt->bind_param("ii", $rw, $no_rt);
+    } else {
+        $stmt = $conn->prepare("SELECT 1 FROM usulan_warga WHERE jenis_usulan = 'musrenbang' AND rw = ? AND is_deleted = 0 LIMIT 1");
+        $stmt->bind_param("i", $rw);
+    }
+    $stmt->execute();
+    $hasUsulan = $stmt->get_result()->num_rows > 0;
+    $stmt->close();
+    if ($hasUsulan) {
+        http_response_code(422);
+        exit("Tidak bisa memilih NIHIL karena RT/RW tersebut sudah memiliki usulan.");
+    }
     $stmt = $conn->prepare("
         INSERT INTO usulan_nihil (jenis_usulan, rw, no_rt)
         VALUES (?, ?, ?)
