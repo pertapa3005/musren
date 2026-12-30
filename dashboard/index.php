@@ -469,6 +469,7 @@ while ($d = $r->fetch_assoc()):
             <div class="col-md-4">
                 <label class="form-label">Subtotal</label>
                 <input type="text" id="f_subtotal_display" class="form-control" readonly placeholder="Rp 0">
+                <div class="form-text" id="f_proyeksi_sisa"></div>
             </div>
         </div>
         <div class="mb-3">
@@ -559,10 +560,14 @@ function toggleRtField() {
     refreshSisaAnggaran();
 }
 
+let currentSisa = null;
+
 function refreshSisaAnggaran() {
     const box = document.getElementById('f_sisa_anggaran');
     if (!box) return;
     box.textContent = '';
+    currentSisa = null;
+    updateProyeksi();
     if (typeof fetch !== 'function' || typeof Intl === 'undefined') return;
     const jenis = document.getElementById('f_jenis').value;
     const perangkat = document.getElementById('f_perangkat').value;
@@ -584,6 +589,8 @@ function refreshSisaAnggaran() {
             } else {
                 box.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + perangkat + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
             }
+            currentSisa = d.sisa;
+            updateProyeksi();
         })
         .catch(() => {});
 }
@@ -620,6 +627,24 @@ function hitungSubtotal() {
     const vol = parseInt(document.getElementById('f_volume').value) || 0;
     const sub = harga * vol;
     document.getElementById('f_subtotal_display').value = sub ? 'Rp ' + sub.toLocaleString('id-ID') : 'Rp 0';
+    updateProyeksi();
+}
+
+function updateProyeksi() {
+    const box = document.getElementById('f_proyeksi_sisa');
+    if (!box) return;
+    const sel = document.getElementById('f_usulan_id');
+    const opt = sel.options ? sel.options[sel.selectedIndex] : null;
+    const harga = opt ? (parseInt(opt.dataset.harga) || 0) : 0;
+    const vol = parseInt(document.getElementById('f_volume').value) || 0;
+    const sub = harga * vol;
+    if (currentSisa === null || !sub || typeof Intl === 'undefined') {
+        box.textContent = '';
+        return;
+    }
+    const sisa = currentSisa - sub;
+    const fmt = v => (v < 0 ? '-Rp ' : 'Rp ') + new Intl.NumberFormat('id-ID').format(Math.abs(v));
+    box.textContent = 'Sisa biaya proyeksi: ' + fmt(sisa);
 }
 
 function openModal(mode, id) {

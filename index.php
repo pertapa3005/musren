@@ -849,6 +849,7 @@ input[list]::-webkit-calendar-picker-indicator {
                             Subtotal Biaya
                         </label>
                         <input type="text" class="form-control" id="subtotal" readonly placeholder="Rp 0">
+                        <div class="form-hint" id="proyeksiSisa" style="display:none;margin-top:6px"></div>
                     </div>
                 </div>
 
@@ -964,6 +965,7 @@ input[list]::-webkit-calendar-picker-indicator {
     const hargaInput    = document.getElementById('harga');
     const volumeInput   = document.getElementById('volume');
     const subtotalInput = document.getElementById('subtotal');
+    const proyeksiSisa = document.getElementById('proyeksiSisa');
     const permasalahan  = document.getElementById('permasalahan');
     const kelompok      = document.getElementById('kelompok_sasaran');
     const alamat        = document.getElementById('alamat');
@@ -979,6 +981,7 @@ input[list]::-webkit-calendar-picker-indicator {
     const filePreview  = document.getElementById('filePreview');
 
     let hargaNumeric = 0;
+    let currentSisa = null;
     let uploadedFiles = [];
 
 
@@ -1054,6 +1057,7 @@ input[list]::-webkit-calendar-picker-indicator {
         volumeInput.value = '';
         subtotalInput.value = '';
         hargaNumeric = 0;
+        updateProyeksi();
         updateSteps();
     }
 
@@ -1115,6 +1119,8 @@ input[list]::-webkit-calendar-picker-indicator {
         if (!sisaAnggaran) return;
         sisaAnggaran.style.display = 'none';
         sisaAnggaran.textContent = '';
+        currentSisa = null;
+        updateProyeksi();
         if (typeof fetch !== 'function' || typeof Intl === 'undefined') return;
         var selectedJenis = jenis.value;
         var selectedPerangkat = perangkat.value;
@@ -1135,6 +1141,8 @@ input[list]::-webkit-calendar-picker-indicator {
                         + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
                 }
                 sisaAnggaran.style.display = '';
+                currentSisa = d.sisa;
+                updateProyeksi();
             })
             .catch(function() {});
     }
@@ -1242,6 +1250,7 @@ input[list]::-webkit-calendar-picker-indicator {
             hargaNumeric = 0;
             volumeInput.value = '';
             subtotalInput.value = '';
+            updateProyeksi();
             updateSteps();
             return;
         }
@@ -1265,6 +1274,7 @@ input[list]::-webkit-calendar-picker-indicator {
                     : '';
                 volumeInput.value = '';
                 subtotalInput.value = '';
+                updateProyeksi();
                 updateSteps();
             })
             .catch(function() {
@@ -1281,7 +1291,23 @@ input[list]::-webkit-calendar-picker-indicator {
         subtotalInput.value = sub
             ? 'Rp ' + new Intl.NumberFormat('id-ID').format(sub)
             : '';
+        updateProyeksi();
     });
+
+    function updateProyeksi() {
+        if (!proyeksiSisa) return;
+        var vol = parseInt(volumeInput.value || 0, 10) || 0;
+        var sub = hargaNumeric * vol;
+        if (currentSisa === null || !sub || typeof Intl === 'undefined') {
+            proyeksiSisa.style.display = 'none';
+            proyeksiSisa.textContent = '';
+            return;
+        }
+        var sisa = currentSisa - sub;
+        var txt = (sisa < 0 ? '-Rp ' : 'Rp ') + new Intl.NumberFormat('id-ID').format(Math.abs(sisa));
+        proyeksiSisa.innerHTML = '<i class="fas fa-chart-line"></i> Sisa biaya proyeksi: <strong>' + txt + '</strong>';
+        proyeksiSisa.style.display = '';
+    }
 
     /* ================================================
        CHARACTER COUNTERS
