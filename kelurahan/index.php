@@ -778,7 +778,11 @@ function refreshSisaAnggaran() {
         .then(d => {
             if (!d || !d.applies) return;
             const fmt = v => 'Rp ' + new Intl.NumberFormat('id-ID').format(v);
-            box.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + perangkat + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
+            if (jenis === 'rt') {
+                box.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran untuk RT Berkelas adalah <strong>' + fmt(d.sisa) + '</strong>';
+            } else {
+                box.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + perangkat + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
+            }
         })
         .catch(() => {});
 }

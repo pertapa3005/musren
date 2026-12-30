@@ -1127,8 +1127,12 @@ input[list]::-webkit-calendar-picker-indicator {
             .then(function(d) {
                 if (jenis.value !== selectedJenis || perangkat.value !== selectedPerangkat || !d || !d.applies) return;
                 var fmt = function(v) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(v); };
-                sisaAnggaran.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + selectedPerangkat
-                    + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
+                if (selectedJenis === 'rt') {
+                    sisaAnggaran.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran untuk RT Berkelas adalah <strong>' + fmt(d.sisa) + '</strong>';
+                } else {
+                    sisaAnggaran.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + selectedPerangkat
+                        + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
+                }
                 sisaAnggaran.style.display = '';
             })
             .catch(function() {});
