@@ -31,11 +31,13 @@ button {
     cursor:pointer;
 }
 .btn-primary { background:#2563eb; color:#fff; }
+.btn-back { background:#6b7280; color:#fff; text-decoration:none; display:inline-block; padding:10px 16px; font-weight:bold; border-radius:4px; }
 </style>
 </head>
 <body>
 
 <div class="box">
+<a href="index.php" class="btn-back">🏠 Beranda</a>
 <h2>Preview & Cetak Usulan</h2>
 <p>Login sebagai <b>RW <?= $rw ?></b></p>
 

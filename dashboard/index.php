@@ -195,6 +195,7 @@ while ($r = $q->fetch_assoc()) $all_usulan[] = $r;
     <a href="../logout.php" class="btn btn-outline-danger btn-sm">🚪 Logout</a>
 </div>
 <p class="text-secondary">Usulan Musrenbang dan RT Berkelas untuk RW <?= $rw ?>.</p>
+<a href="../index.php" class="btn btn-outline-primary mb-4">🏠 Beranda</a>
 <a href="../index.php" class="btn btn-success mb-4">Buat Usulan</a>
 <a href="../preview_cetak.php" class="btn btn-primary mb-4">Preview Cetak</a>
 

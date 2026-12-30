@@ -648,6 +648,10 @@ input[list]::-webkit-calendar-picker-indicator {
         
     </div>
     <div class="navbar-right">
+        <a href="index.php" class="btn-preview">
+            <i class="fas fa-house" aria-hidden="true"></i>
+            Beranda
+        </a>
         <div class="navbar-badge">
             <i class="fas fa-user"></i>
             RW <?= htmlspecialchars($rw_login) ?>

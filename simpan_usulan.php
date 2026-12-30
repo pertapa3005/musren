@@ -216,6 +216,10 @@ body {
     <p>Silakan pilih langkah berikutnya:</p>
 
     <a href="index.php" class="btn btn-primary">
+        🏠 Beranda
+    </a>
+
+    <a href="index.php" class="btn btn-primary">
         ➕ Buat Usulan Baru
     </a>
 

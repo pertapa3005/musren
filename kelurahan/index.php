@@ -266,7 +266,10 @@ while ($d = $result->fetch_assoc()) {
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h4 class="mb-0">🏛️ Dashboard Kelurahan</h4>
-    <a href="../logout.php" class="btn btn-outline-danger btn-sm">🚪 Logout</a>
+    <div>
+        <a href="index.php" class="btn btn-outline-primary btn-sm">🏠 Beranda</a>
+        <a href="../logout.php" class="btn btn-outline-danger btn-sm">🚪 Logout</a>
+    </div>
 </div>
 
 <!-- FILTER -->
