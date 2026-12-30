@@ -700,6 +700,7 @@ input[list]::-webkit-calendar-picker-indicator {
             <?php endif; ?>
         </div>
         <form id="mainForm"
+              data-rw="<?= (int) $rw_login ?>"
               method="post"
               action="simpan_usulan.php"
               enctype="multipart/form-data"
@@ -776,6 +777,7 @@ input[list]::-webkit-calendar-picker-indicator {
                         <i class="fas fa-info-circle"></i>
                         Pilih jenis usulan terlebih dahulu
                     </div>
+                    <div class="form-hint" id="sisaAnggaran" style="display:none;margin-top:6px"></div>
                 </div>
 
                 <!-- URAIAN -->
@@ -968,6 +970,8 @@ input[list]::-webkit-calendar-picker-indicator {
     const mainForm      = document.getElementById('mainForm');
     const btnSubmit     = document.getElementById('btnSubmit');
     const steps         = document.querySelectorAll('.form-step');
+    const sisaAnggaran  = document.getElementById('sisaAnggaran');
+    const rwLogin       = parseInt((mainForm.dataset && mainForm.dataset.rw) || 0, 10) || 0;
 
     /* ---- file upload ---- */
     const fileArea     = document.getElementById('fileUploadArea');
@@ -1097,9 +1101,40 @@ input[list]::-webkit-calendar-picker-indicator {
         usulanId.value = '';
 
         updateDetail();
+        sisaAnggaran.style.display = 'none';
+        sisaAnggaran.textContent = '';
         loadPerangkat();
         updateSteps();
     });
+
+    /* ================================================
+       SISA ANGGARAN
+    ================================================ */
+    function updateSisaAnggaran() {
+        if (!sisaAnggaran) return;
+        sisaAnggaran.style.display = 'none';
+        sisaAnggaran.textContent = '';
+        if (typeof fetch !== 'function' || typeof Intl === 'undefined') return;
+        var selectedJenis = jenis.value;
+        var selectedPerangkat = perangkat.value;
+        if (!selectedJenis || !selectedPerangkat) return;
+        var url = 'get_sisa_anggaran.php?jenis_usulan=' + encodeURIComponent(selectedJenis)
+            + '&perangkat_daerah=' + encodeURIComponent(selectedPerangkat)
+            + '&rw=' + encodeURIComponent(rwLogin)
+            + '&no_rt=' + encodeURIComponent(noRT.value || 0);
+        fetch(url)
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (jenis.value !== selectedJenis || perangkat.value !== selectedPerangkat || !d || !d.applies) return;
+                var fmt = function(v) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(v); };
+                sisaAnggaran.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + selectedPerangkat
+                    + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
+                sisaAnggaran.style.display = '';
+            })
+            .catch(function() {});
+    }
+
+    noRT.addEventListener('change', updateSisaAnggaran);
 
     /* ================================================
        NIHIL
@@ -1121,6 +1156,8 @@ input[list]::-webkit-calendar-picker-indicator {
         uraianList.innerHTML = '';
         usulanId.value = '';
         updateDetail();
+
+        updateSisaAnggaran();
 
         if (!perangkat.value) {
             uraianInput.disabled = true;

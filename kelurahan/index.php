@@ -557,7 +557,7 @@ while ($d = $result->fetch_assoc()):
             </div>
             <div class="col-md-4">
                 <label class="form-label">RW <span class="text-danger">*</span></label>
-                <select name="rw" id="f_rw" class="form-select" required>
+                <select name="rw" id="f_rw" class="form-select" required onchange="refreshSisaAnggaran()">
                     <option value="">-- Pilih --</option>
                     <?php foreach ($all_rw as $rwv): ?>
                     <option value="<?= $rwv ?>">RW <?= $rwv ?></option>
@@ -566,7 +566,7 @@ while ($d = $result->fetch_assoc()):
             </div>
             <div class="col-md-4" id="div_rt">
                 <label class="form-label">No RT <span class="text-danger">*</span></label>
-                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" max="21" value="0">
+                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" max="21" value="0" oninput="refreshSisaAnggaran()">
             </div>
         </div>
 
@@ -574,12 +574,13 @@ while ($d = $result->fetch_assoc()):
         <div class="row mb-3">
             <div class="col-md-6">
                 <label class="form-label">Perangkat Daerah <span class="text-danger">*</span></label>
-                <select name="perangkat_daerah" id="f_perangkat" class="form-select" required onchange="loadUraian()">
+                <select name="perangkat_daerah" id="f_perangkat" class="form-select" required onchange="loadUraian(); refreshSisaAnggaran()">
                     <option value="">-- Pilih --</option>
                     <?php foreach ($all_opd as $opdv): ?>
                     <option value="<?= htmlspecialchars($opdv) ?>"><?= htmlspecialchars($opdv) ?></option>
                     <?php endforeach; ?>
                 </select>
+                <div class="form-text" id="f_sisa_anggaran"></div>
             </div>
             <div class="col-md-6">
                 <label class="form-label">Uraian / Usulan <span class="text-danger">*</span></label>
@@ -748,6 +749,35 @@ function toggleRtField() {
         perangkat.appendChild(option);
     });
     loadUraian();
+    refreshSisaAnggaran();
+}
+
+/* ==============================
+   SISA ANGGARAN
+============================== */
+function refreshSisaAnggaran() {
+    const box = document.getElementById('f_sisa_anggaran');
+    if (!box) return;
+    box.textContent = '';
+    if (typeof fetch !== 'function' || typeof Intl === 'undefined') return;
+    const jenis = document.getElementById('f_jenis').value;
+    const perangkat = document.getElementById('f_perangkat').value;
+    const rw = document.getElementById('f_rw').value;
+    const noRt = document.getElementById('f_no_rt').value || 0;
+    if (!jenis || !perangkat || !rw) return;
+    const exclude = document.getElementById('formAction').value === 'update' ? (document.getElementById('formId').value || 0) : 0;
+    fetch('../get_sisa_anggaran.php?jenis_usulan=' + encodeURIComponent(jenis)
+        + '&perangkat_daerah=' + encodeURIComponent(perangkat)
+        + '&rw=' + encodeURIComponent(rw)
+        + '&no_rt=' + encodeURIComponent(noRt)
+        + '&exclude_id=' + encodeURIComponent(exclude))
+        .then(r => r.json())
+        .then(d => {
+            if (!d || !d.applies) return;
+            const fmt = v => 'Rp ' + new Intl.NumberFormat('id-ID').format(v);
+            box.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + perangkat + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
+        })
+        .catch(() => {});
 }
 
 /* ==============================
@@ -832,6 +862,7 @@ function openModal(mode, id) {
                 setTimeout(() => {
                     document.getElementById('f_usulan_id').value = d.usulan_id;
                     fillHarga();
+                    refreshSisaAnggaran();
                 }, 50);
 
                 document.getElementById('f_volume').value = d.volume;

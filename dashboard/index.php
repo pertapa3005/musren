@@ -419,7 +419,7 @@ while ($d = $r->fetch_assoc()):
         <h5 class="modal-title">Edit Usulan</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
     </div>
-    <form id="crudForm" enctype="multipart/form-data" onsubmit="return submitForm(event)">
+    <form id="crudForm" data-rw="<?= (int) $rw ?>" enctype="multipart/form-data" onsubmit="return submitForm(event)">
     <input type="hidden" name="action" value="update">
     <input type="hidden" name="id" id="formId">
     <div class="modal-body">
@@ -438,15 +438,16 @@ while ($d = $r->fetch_assoc()):
             </div>
             <div class="col-md-4" id="div_rt">
                 <label class="form-label">No RT <span class="text-danger">*</span></label>
-                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" max="21" value="0">
+                <input type="number" name="no_rt" id="f_no_rt" class="form-control" min="0" max="21" value="0" oninput="refreshSisaAnggaran()">
             </div>
         </div>
         <div class="row mb-3">
             <div class="col-md-6">
                 <label class="form-label">Perangkat Daerah <span class="text-danger">*</span></label>
-                <select name="perangkat_daerah" id="f_perangkat" class="form-select" required onchange="loadUraian()">
+                <select name="perangkat_daerah" id="f_perangkat" class="form-select" required onchange="loadUraian(); refreshSisaAnggaran()">
                     <option value="">-- Pilih --</option>
                 </select>
+                <div class="form-text" id="f_sisa_anggaran"></div>
             </div>
             <div class="col-md-6">
                 <label class="form-label">Uraian / Usulan <span class="text-danger">*</span></label>
@@ -554,6 +555,32 @@ function toggleRtField() {
         perangkat.appendChild(option);
     });
     loadUraian();
+    refreshSisaAnggaran();
+}
+
+function refreshSisaAnggaran() {
+    const box = document.getElementById('f_sisa_anggaran');
+    if (!box) return;
+    box.textContent = '';
+    if (typeof fetch !== 'function' || typeof Intl === 'undefined') return;
+    const jenis = document.getElementById('f_jenis').value;
+    const perangkat = document.getElementById('f_perangkat').value;
+    const noRt = document.getElementById('f_no_rt').value || 0;
+    if (!jenis || !perangkat) return;
+    const exclude = document.getElementById('formId').value || 0;
+    const rw = document.getElementById('crudForm').dataset.rw || 0;
+    fetch('../get_sisa_anggaran.php?jenis_usulan=' + encodeURIComponent(jenis)
+        + '&perangkat_daerah=' + encodeURIComponent(perangkat)
+        + '&rw=' + encodeURIComponent(rw)
+        + '&no_rt=' + encodeURIComponent(noRt)
+        + '&exclude_id=' + encodeURIComponent(exclude))
+        .then(r => r.json())
+        .then(d => {
+            if (!d || !d.applies) return;
+            const fmt = v => 'Rp ' + new Intl.NumberFormat('id-ID').format(v);
+            box.innerHTML = '<i class="fas fa-wallet"></i> Sisa anggaran ' + perangkat + ': <strong>' + fmt(d.sisa) + '</strong> dari ' + fmt(d.limit);
+        })
+        .catch(() => {});
 }
 
 function loadUraian() {
@@ -612,6 +639,7 @@ function openModal(mode, id) {
                 setTimeout(() => {
                     document.getElementById('f_usulan_id').value = d.usulan_id;
                     fillHarga();
+                    refreshSisaAnggaran();
                 }, 50);
                 document.getElementById('f_volume').value = d.volume;
                 document.getElementById('f_permasalahan').value = d.permasalahan;
