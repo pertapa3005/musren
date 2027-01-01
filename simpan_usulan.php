@@ -16,6 +16,19 @@ if (
 $rw = (int) $_SESSION['rw'];
 
 /* ======================
+   HANYA PROSES POST (cegah kirim ulang saat tombol back)
+====================== */
+if (PHP_SAPI !== 'cli' && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    if (($_GET['status'] ?? '') === 'ok' && !empty($_SESSION['usulan_saved_flash'])) {
+        unset($_SESSION['usulan_saved_flash']);
+        include __DIR__ . '/usulan_sukses.php';
+        exit;
+    }
+    header("Location: index.php");
+    exit;
+}
+
+/* ======================
    KONEKSI DATABASE
 ====================== */
 require_once __DIR__ . '/koneksi.php';
@@ -27,6 +40,23 @@ if (proposalsClosed(proposalDeadline($conn))) {
 }
 if ($conn->connect_error) {
     die("Koneksi database gagal");
+}
+
+/* ======================
+   VALIDASI TOKEN FORM (SEKALI PAKAI)
+====================== */
+$formToken = isset($_POST['form_token']) ? (string) $_POST['form_token'] : null;
+if ($formToken !== null) {
+    $usedToken = !empty($_SESSION['usulan_last_token']) && hash_equals($_SESSION['usulan_last_token'], $formToken);
+    if ($usedToken) {
+        http_response_code(409);
+        exit('Usulan ini sudah tersimpan. Silakan kembali ke halaman utama untuk membuat usulan baru.');
+    }
+    $validToken = !empty($_SESSION['usulan_form_token']) && hash_equals($_SESSION['usulan_form_token'], $formToken);
+    if (!$validToken) {
+        http_response_code(409);
+        exit('Sesi form sudah tidak valid. Muat ulang halaman lalu coba lagi.');
+    }
 }
 
 /* ======================
@@ -184,63 +214,16 @@ if (!empty($_FILES['gambar']['name'][0])) {
 }
 }
 
+if ($formToken !== null) {
+    $_SESSION['usulan_last_token'] = $formToken;
+    unset($_SESSION['usulan_form_token']);
+}
 $conn->close();
-?>
 
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="UTF-8">
-<title>Usulan Berhasil</title>
-<style>
-body {
-    font-family: Arial, sans-serif;
-    background:#f3f4f6;
-    height:100vh;
-    margin:0;
-    display:flex;
-    align-items:center;
-    justify-content:center;
+if (PHP_SAPI !== 'cli') {
+    $_SESSION['usulan_saved_flash'] = true;
+    header('Location: simpan_usulan.php?status=ok');
+    exit;
 }
-.box {
-    background:#fff;
-    padding:30px;
-    border-radius:8px;
-    width:420px;
-    text-align:center;
-    box-shadow:0 10px 25px rgba(0,0,0,0.1);
-}
-.box h2 { color:#15803d; }
-.btn {
-    display:inline-block;
-    padding:10px 18px;
-    margin:6px;
-    border-radius:4px;
-    text-decoration:none;
-    font-weight:bold;
-}
-.btn-primary { background:#2563eb; color:#fff; }
-.btn-secondary { background:#16a34a; color:#fff; }
-</style>
-</head>
-<body>
 
-<div class="box">
-    <h2>Usulan Berhasil Disimpan</h2>
-    <p>Silakan pilih langkah berikutnya:</p>
-
-    <a href="index.php" class="btn btn-primary">
-        🏠 Beranda
-    </a>
-
-    <a href="index.php" class="btn btn-primary">
-        ➕ Buat Usulan Baru
-    </a>
-
-    <a href="preview_cetak.php" class="btn btn-secondary">
-        🖨 Preview / Cetak Usulan
-    </a>
-</div>
-
-</body>
-</html>
+include __DIR__ . '/usulan_sukses.php';

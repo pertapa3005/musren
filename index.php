@@ -9,6 +9,11 @@ require_once __DIR__ . '/koneksi.php';
 require_once __DIR__ . '/deadline.php';
 $proposalDeadline = proposalDeadline($conn);
 $proposalClosed = proposalsClosed($proposalDeadline);
+
+/* Token sekali pakai untuk mencegah usulan tersimpan ganda saat tombol back ditekan. */
+if (empty($_SESSION['usulan_form_token'])) {
+    $_SESSION['usulan_form_token'] = bin2hex(random_bytes(32));
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -705,6 +710,8 @@ input[list]::-webkit-calendar-picker-indicator {
               action="simpan_usulan.php"
               enctype="multipart/form-data"
               novalidate>
+
+            <input type="hidden" name="form_token" value="<?= htmlspecialchars($_SESSION['usulan_form_token'], ENT_QUOTES, 'UTF-8') ?>">
 
             <!-- ===== SECTION 1: JENIS USULAN & IDENTITAS ===== -->
             <div class="form-section" data-section="1">
@@ -1412,7 +1419,9 @@ input[list]::-webkit-calendar-picker-indicator {
     /* ================================================
        FORM SUBMIT
     ================================================ */
+    var submitting = false;
     mainForm.addEventListener('submit', function(e) {
+        if (submitting) { e.preventDefault(); return; }
         var errors = [];
 
         if (!jenis.value) errors.push('Pilih jenis usulan');
@@ -1449,9 +1458,18 @@ input[list]::-webkit-calendar-picker-indicator {
         }
 
         /* loading state */
+        submitting = true;
         btnSubmit.classList.add('loading');
         btnSubmit.disabled = true;
     });
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('pageshow', function() {
+            submitting = false;
+            btnSubmit.classList.remove('loading');
+            btnSubmit.disabled = false;
+        });
+    }
 
     /* ================================================
        INIT
