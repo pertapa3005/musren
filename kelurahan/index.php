@@ -295,7 +295,7 @@ while ($d = $result->fetch_assoc()) {
         <select name="jenis" class="form-select" onchange="this.form.submit()">
             <option value="all" <?= $jenis=='all'?'selected':'' ?>>Semua</option>
             <option value="musrenbang" <?= $jenis=='musrenbang'?'selected':'' ?>>Musrenbang</option>
-            <option value="rt" <?= $jenis=='rt'?'selected':'' ?>>Usulan RT</option>
+            <option value="rt" <?= $jenis=='rt'?'selected':'' ?>>RT Berkelas</option>
         </select>
     </div>
 
@@ -358,7 +358,7 @@ while ($d = $result->fetch_assoc()) {
 <p class="text-muted mb-3">
     Filter Aktif:
     <strong>
-        <?= $jenis === 'all' ? 'SEMUA' : ($jenis === 'rt' ? 'USULAN RT' : 'MUSRENBANG') ?>
+        <?= $jenis === 'all' ? 'SEMUA' : ($jenis === 'rt' ? 'RT BERKELAS' : 'MUSRENBANG') ?>
         <?= $filter_rw ? " | RW $filter_rw" : "" ?>
         <?= ($filter_rt !== null ? ($filter_rt==0 ? " | Level RW" : " | RT $filter_rt") : "") ?>
         <?= $filter_opd ? " | ".htmlspecialchars($filter_opd) : "" ?>
