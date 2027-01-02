@@ -482,7 +482,7 @@ while ($d = $result->fetch_assoc()):
 ?>
 <tr id="row-<?= $isNihil ? 'n-' . $d['source_id'] : $d['source_id'] ?>">
     <td><?= $no++ ?></td>
-    <td><?= $isNihil ? 'NIHIL' : strtoupper($d['jenis_usulan']) ?></td>
+    <td><?= $isNihil ? 'NIHIL' : ($d['jenis_usulan'] === 'rt' ? 'RT Berkelas' : 'Musrenbang') ?></td>
     <td><?= $d['rw'] ?></td>
     <td><?= $d['no_rt'] ?></td>
     <td><?php if ($isNihil): ?>-<?php else: ?><?= htmlspecialchars($d['uraian']) ?> <small class="text-muted">(ID: <?= $d['usulan_id'] ?>)</small><?php endif; ?></td>
