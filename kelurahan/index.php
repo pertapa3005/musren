@@ -21,7 +21,7 @@ if ($isAdmin && !isset($_SESSION['deadline_csrf'])) {
 /* ===============================
    FILTER INPUT
 ================================ */
-$jenis      = $_GET['jenis'] ?? 'musrenbang'; // musrenbang | rt | all
+$jenis      = $_GET['jenis'] ?? 'all'; // all | musrenbang | rt
 $filter_rw  = (isset($_GET['rw']) && $_GET['rw'] !== '') ? (int)$_GET['rw'] : null;
 $filter_rt  = (isset($_GET['rt']) && $_GET['rt'] !== '') ? (int)$_GET['rt'] : null;
 $filter_opd = $_GET['opd'] ?? '';
@@ -358,7 +358,7 @@ while ($d = $result->fetch_assoc()) {
 <p class="text-muted mb-3">
     Filter Aktif:
     <strong>
-        <?= strtoupper($jenis) ?>
+        <?= $jenis === 'all' ? 'SEMUA' : ($jenis === 'rt' ? 'USULAN RT' : 'MUSRENBANG') ?>
         <?= $filter_rw ? " | RW $filter_rw" : "" ?>
         <?= ($filter_rt !== null ? ($filter_rt==0 ? " | Level RW" : " | RT $filter_rt") : "") ?>
         <?= $filter_opd ? " | ".htmlspecialchars($filter_opd) : "" ?>
