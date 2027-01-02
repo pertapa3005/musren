@@ -293,9 +293,9 @@ while ($d = $result->fetch_assoc()) {
     <div class="col-md-2">
         <label class="form-label">Jenis Usulan</label>
         <select name="jenis" class="form-select" onchange="this.form.submit()">
+            <option value="all" <?= $jenis=='all'?'selected':'' ?>>Semua</option>
             <option value="musrenbang" <?= $jenis=='musrenbang'?'selected':'' ?>>Musrenbang</option>
             <option value="rt" <?= $jenis=='rt'?'selected':'' ?>>Usulan RT</option>
-            <option value="all" <?= $jenis=='all'?'selected':'' ?>>Semua</option>
         </select>
     </div>
 
