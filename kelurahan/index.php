@@ -215,19 +215,34 @@ $pageUrl = function ($p) use ($queryBase) {
 };
 
 /* ===============================
-   GRAFIK PER RW
+   GRAFIK PER RW / PER RT
 ================================ */
 $rw_label = [];
 $rw_data  = [];
+$chartJudul = 'Usulan per RW';
 
-$result = execQuery(
-    $conn,
-    "SELECT uw.rw, COUNT(*) jumlah FROM usulan_warga uw $whereClause GROUP BY uw.rw ORDER BY uw.rw",
-    $paramTypes, $params
-);
-while ($d = $result->fetch_assoc()) {
-    $rw_label[] = 'RW ' . $d['rw'];
-    $rw_data[]  = (int) $d['jumlah'];
+if ($filter_rw) {
+    $chartJudul = 'Usulan per RT (RW ' . $filter_rw . ')';
+    $result = execQuery(
+        $conn,
+        "SELECT uw.no_rt, COUNT(*) jumlah FROM usulan_warga uw $whereClause GROUP BY uw.no_rt ORDER BY uw.no_rt",
+        $paramTypes, $params
+    );
+    while ($d = $result->fetch_assoc()) {
+        $noRt = (int) $d['no_rt'];
+        $rw_label[] = $noRt === 0 ? 'Level RW' : 'RT ' . $noRt;
+        $rw_data[]  = (int) $d['jumlah'];
+    }
+} else {
+    $result = execQuery(
+        $conn,
+        "SELECT uw.rw, COUNT(*) jumlah FROM usulan_warga uw $whereClause GROUP BY uw.rw ORDER BY uw.rw",
+        $paramTypes, $params
+    );
+    while ($d = $result->fetch_assoc()) {
+        $rw_label[] = 'RW ' . $d['rw'];
+        $rw_data[]  = (int) $d['jumlah'];
+    }
 }
 
 /* ===============================
@@ -408,7 +423,7 @@ while ($d = $result->fetch_assoc()) {
 <div class="row mb-4">
     <div class="col-md-6">
         <div class="card shadow-sm"><div class="card-body">
-            <h6>Usulan per RW</h6>
+            <h6><?= htmlspecialchars($chartJudul) ?></h6>
             <canvas id="chartRW"></canvas>
         </div></div>
     </div>
